@@ -89,6 +89,25 @@ struct TempLeftoversTests {
         #expect(TempLeftovers(tempRoots: [temp], cacheRoot: cache, now: weekLater).reasonToSkip(["\(realCache)/run-output"]) == nil)
     }
 
+    /// A worktree's `.git` is a file, and a clone can sit below a folder the walk files as build output.
+    /// The walk must find both, or the item looks like plain run output and gets offered for deletion.
+    @Test func walkFindsGitFilesAndNestedGitFolders() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("sizeberg-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let worktree = base + "/worktree", nested = base + "/nested", plain = base + "/plain"
+        for folder in [worktree, nested + "/dist/clone/.git", plain + "/out"] {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        }
+        FileManager.default.createFile(atPath: worktree + "/.git", contents: Data("gitdir: /elsewhere\n".utf8))
+        let paths = [worktree, nested, plain].map(realPath)
+        let groups = paths.map { WalkGroup(paths: [$0], classify: true, defaultKind: .source, nestedRoots: [], findsGitMarkers: true) }
+        let segments = paths.indices.map { Segment(group: $0, path: paths[$0], kind: .source, filesOnly: false, key: "\($0)") }
+
+        let scans = Walker(groups: groups, initial: WalkProgress(groupCount: groups.count), progress: nil).run(segments, indices: Array(segments.indices))
+
+        #expect(paths.indices.map { scans[$0]?.holdsGitMarker } == [true, true, false])
+    }
+
     /// TMPDIR=/tmp would scan every folder twice: two items with the same folders, and bytes counted twice.
     @Test func aRootInsideAnotherIsScannedOnce() {
         let roots = TempLeftovers(tempRoots: ["/private/tmp", "/tmp", "/private/tmp/claude-1/session"], cacheRoot: "/nonexistent").tempRoots

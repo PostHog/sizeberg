@@ -46,7 +46,8 @@ public final class Scanner {
                 paths: specs[index].paths,
                 classify: specs[index].classify,
                 defaultKind: specs[index].defaultKind,
-                nestedRoots: nestedRoots[index]
+                nestedRoots: nestedRoots[index],
+                findsGitMarkers: specs[index].findsGitMarkers
             )
         }
         let state = cache.loadState()
@@ -620,6 +621,8 @@ private struct ReportBuilder {
         let allFolders = buildFolders()
         let tracked = trackedFolders(allFolders)
         var groups: [GroupReport] = []
+        var home = stat()
+        let homeDevice = stat(NSHomeDirectory(), &home) == 0 ? home.st_dev : 0
         for (index, spec) in specs.enumerated() {
             if let fixed = spec.fixedBytes {
                 groups.append(fixedGroup(index: index, spec: spec, bytes: fixed))
@@ -666,8 +669,12 @@ private struct ReportBuilder {
                 inUse: spec.inUse,
                 holdsGitData: spec.holdsGitData
             )
-            // A folder in ~/.cache may be a clone with the only copy of its commits. Only the walk finds its git data.
-            if spec.section == .cacheFolders, buckets.contains(where: { $0.kind == .git && $0.apparentBytes > 0 }) {
+            // A worktree on an external disk, or a --root there, is not part of the home volume's numbers.
+            if let scan = scans[index], scan.device != 0, scan.device != homeDevice {
+                group.isOnSeparateVolume = true
+            }
+            // A folder in ~/.cache may be a clone or a worktree with the only copy of its work. Only the walk finds out.
+            if scans[index]?.holdsGitMarker == true {
                 group.selectable = false
                 group.cleanupCommand = nil
                 group.holdsGitData = true

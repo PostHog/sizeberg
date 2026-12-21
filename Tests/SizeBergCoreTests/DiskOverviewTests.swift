@@ -24,14 +24,19 @@ struct DiskOverviewTests {
             Self.group(1, .installed, bytes: 40),
             Self.group(2, .system, bytes: 20),
             Self.group(3, .system, bytes: 15, separateVolume: true),
+            // A worktree on an external disk, sharing clones with another one there.
+            Self.group(4, .worktree, bytes: 200, separateVolume: true),
+            Self.group(5, .worktree, bytes: 100, separateVolume: true),
         ]
         let report = Report(scannedAt: Date(), durationSeconds: 1, roots: [], fileCount: 1, errorCount: 0, volume: volume,
                             localSnapshots: [], groups: groups,
-                            sharedSets: [SharedSet(groupIDs: [0, Report.outsideGroupID], bytes: 10 * Self.gigabyte, familyCount: 1)])
+                            sharedSets: [SharedSet(groupIDs: [0, Report.outsideGroupID], bytes: 10 * Self.gigabyte, familyCount: 1),
+                                         SharedSet(groupIDs: [4, 5], bytes: 50 * Self.gigabyte, familyCount: 1)])
 
         let overview = try #require(report.diskOverview)
 
-        // The OrbStack disk is on the home volume and counts as scanned; the Nix store is a volume of its own.
+        // The OrbStack disk is on the home volume and counts as scanned; the Nix store and the external
+        // worktrees are on volumes of their own.
         #expect(overview.scannedBytes == (300 + 10 + 20) * Self.gigabyte)
         #expect(overview.installedBytes == 40 * Self.gigabyte)
         #expect(overview.notScannedBytes == (750 - 330 - 40) * Self.gigabyte)

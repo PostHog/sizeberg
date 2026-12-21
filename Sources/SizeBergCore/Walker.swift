@@ -110,6 +110,9 @@ struct WalkGroup {
     var defaultKind: BucketKind
     /// Roots of other groups inside this one. The walk skips them.
     var nestedRoots: Set<String>
+    /// Looks for a `.git` folder or file in every directory. Files have no names in the bulk read, so a
+    /// worktree's `.git` file is found only this way, one access call per directory.
+    var findsGitMarkers = false
 }
 
 /// A file that may share blocks with others: an APFS clone, or a hard link.
@@ -230,6 +233,8 @@ struct GroupScan {
     var trimFolders: [TrimFolder] = []
     /// Bytes per trim folder path. A folder read by several threads adds up from several parts.
     var trimFolderBytes: [String: Int64] = [:]
+    /// A `.git` folder or file somewhere inside, for groups that look for one.
+    var holdsGitMarker = false
 
     var fileCount: Int {
         fileCounts.reduce(0, +)
@@ -248,6 +253,7 @@ struct GroupScan {
         entries += other.entries
         trimFolders += other.trimFolders
         trimFolderBytes.merge(other.trimFolderBytes, uniquingKeysWith: +)
+        holdsGitMarker = holdsGitMarker || other.holdsGitMarker
     }
 }
 
@@ -461,6 +467,9 @@ final class WalkWorker {
     ) {
         defer { close(fd) }
         let settings = walker.groups[unit.group]
+        if settings.findsGitMarkers, !scan.holdsGitMarker, faccessat(fd, ".git", F_OK, AT_SYMLINK_NOFOLLOW) == 0 {
+            scan.holdsGitMarker = true
+        }
         let device = scan.device
         var subdirectories: [String] = []
         var bytes: Int64 = 0

@@ -19,6 +19,8 @@ struct GroupSpec {
     var holdsGitData: Bool?
 
     var isWalked: Bool { fixedBytes == nil && kind != .system }
+    /// A folder in ~/.cache may be a clone or a worktree with the only copy of its work.
+    var findsGitMarkers: Bool { section == .cacheFolders }
 }
 
 /// Finds what to measure: repos and their worktrees under the roots, other folders there,
@@ -319,8 +321,8 @@ struct Discovery {
         return specs
     }
 
-    /// One item per folder: one may hold a git repository, found only by the walk, which keeps that item.
-    /// `classify` sorts each folder's files into buckets, git data among them. See `Scanner.build`.
+    /// One item per folder: one may hold a git repository or worktree, found only by the walk, which keeps
+    /// that item. See `GroupSpec.findsGitMarkers` and `Scanner.build`.
     private func cacheFolderSpecs(_ folders: [TempLeftovers.Folder]) -> [GroupSpec] {
         folders.map { folder in
             let note = Self.usageNote(folder, quietTime: TempLeftovers.cacheFolderQuietTime)

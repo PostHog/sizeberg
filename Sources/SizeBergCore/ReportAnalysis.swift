@@ -92,9 +92,14 @@ extension Report {
     /// Nil for reports from before the home volume's own size was recorded.
     public var diskOverview: DiskOverview? {
         guard let homeUsed = volume.homeVolumeUsedBytes else { return nil }
-        let installed = groups.filter { $0.kind == .installed }.reduce(0) { $0 + $1.freeableAloneBytes }
-        let containersOnHome = groups.filter { $0.kind == .system && $0.isOnSeparateVolume != true }.reduce(0) { $0 + $1.apparentBytes }
-        let scanned = trueTotalBytes - installed + containersOnHome
+        // Clones never cross volumes, so a shared set with a group elsewhere is elsewhere entirely.
+        let elsewhere = Set(groups.filter { $0.isOnSeparateVolume == true }.map(\.id))
+        let onHome = groups.filter { !elsewhere.contains($0.id) }
+        let items = onHome.filter { !$0.kind.isSizeOnly }.reduce(0) { $0 + $1.freeableAloneBytes }
+        let shared = sharedSets.filter { !$0.groupIDs.contains(where: elsewhere.contains) }.reduce(0) { $0 + $1.bytes }
+        let containers = onHome.filter { $0.kind == .system }.reduce(0) { $0 + $1.apparentBytes }
+        let installed = onHome.filter { $0.kind == .installed }.reduce(0) { $0 + $1.freeableAloneBytes }
+        let scanned = items + shared + containers
         let containerUsed = max(0, volume.totalBytes - volume.freeBytes)
         return DiskOverview(
             totalBytes: volume.totalBytes,
