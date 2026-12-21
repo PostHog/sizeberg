@@ -22,12 +22,7 @@ struct AggregatorTests {
     }
 
     private static func set(_ groups: Int..., outside: Bool = false) -> GroupSet {
-        var set = GroupSet()
-        groups.forEach { set.insert($0) }
-        if outside {
-            set.insert(GroupSet.outsideIndex)
-        }
-        return set
+        GroupSet(groups, outside: outside)
     }
 
     @Test(arguments: [
@@ -44,6 +39,21 @@ struct AggregatorTests {
 
         #expect(result.sets[Self.set(0, 1, outside: outside)]?.bytes == 10 * Self.block)
         #expect(result.freeableAloneBytes.reduce(0, +) == 0)
+    }
+
+    /// A fixed 256-bit set folded group 300 onto group 236 and group 319 onto "outside the scan".
+    /// Worktrees past the 192nd then got other items' bytes, or never any.
+    @Test func groupsPastTwoHundredFiftySixKeepTheirOwnSets() {
+        var scans = [GroupScan?](repeating: nil, count: 320)
+        scans[236] = Self.scan([Self.clone(7, inode: 100, copies: 2)])
+        scans[300] = Self.scan([Self.clone(7, inode: 101, copies: 2)])
+        scans[319] = Self.scan([Self.clone(8, inode: 102, copies: 2), Self.clone(8, inode: 103, copies: 2)])
+        let result = Aggregator(scans: scans).run()
+
+        #expect(result.sets[Self.set(236, 300)]?.bytes == 10 * Self.block)
+        #expect(result.sets[Self.set(236)] == nil)
+        #expect(result.sets[Self.set(319)]?.bytes == 10 * Self.block)
+        #expect(result.sets.keys.allSatisfy { !$0.outside })
     }
 
     @Test func singleCloneWithCopiesElsewhereFreesNothing() {
