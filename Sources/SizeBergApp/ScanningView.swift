@@ -127,7 +127,7 @@ struct LiveGroupTable: View {
                     .foregroundStyle(row.group.isFinal ? .primary : .secondary)
             }
             .width(min: 120, ideal: 190)
-            TableColumn("Frees alone") { row in
+            TableColumn("Get back") { row in
                 HStack(spacing: 10) {
                     FreesBar(known: row.group.knownFreeableBytes, lastScan: row.group.isFinal ? nil : row.lastScan, scale: scale)
                     Spacer(minLength: 0)
@@ -135,7 +135,7 @@ struct LiveGroupTable: View {
                 }
             }
             .width(min: 200, ideal: 260)
-            TableColumn("du so far") { row in
+            TableColumn("Finder shows") { row in
                 Text(row.group.isStarted ? bytes(row.group.apparentBytes) : "")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

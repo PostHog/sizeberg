@@ -60,7 +60,7 @@ struct ContentView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .help("Show items as a list or as a map of what each one frees")
+                .help("Show items as a list or as a map of what each one gets back")
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {
@@ -147,7 +147,7 @@ struct MainContent: View {
                 NoticeBar(
                     symbol: "exclamationmark.triangle.fill",
                     tint: .orange,
-                    text: "\(report.localSnapshots.count) local Time Machine snapshots hold old blocks. Deleting files frees less until they expire, and files can look shared when they are not."
+                    text: "\(report.localSnapshots.count) local Time Machine snapshots hold old blocks. Deleting files gets back less until they expire, and files can look shared when they are not."
                 )
             }
             if let changed = report.changedCloneBytes, changed > 0 {
@@ -217,9 +217,9 @@ struct EmptyStateView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("See what deleting really frees", systemImage: "internaldrive")
+            Label("See what deleting really gets back", systemImage: "internaldrive")
         } description: {
-            Text("On APFS, pnpm and uv install dependencies as copy-on-write clones, so du and Finder count the same bytes many times. This scan follows the clones and shows what each worktree, folder and cache really holds.")
+            Text("On APFS, pnpm and uv install dependencies as copy-on-write clones, so Finder counts the same data many times. This scan follows the clones and shows what deleting each worktree, folder and cache really gets back.")
         } actions: {
             if model.isScanning {
                 ProgressView("Finding folders")

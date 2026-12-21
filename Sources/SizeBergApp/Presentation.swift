@@ -341,7 +341,7 @@ struct CleanupCell: View {
                     .lineLimit(1)
             }
         }
-        .help("\(score.verdict.explanation) The list sorts by what it frees times how sure the scan is (\(Int((score.confidence * 100).rounded()))% here).")
+        .help("\(score.verdict.explanation) The list sorts by what it gets back times how sure the scan is (\(Int((score.confidence * 100).rounded()))% here).")
         .accessibilityElement(children: .combine)
     }
 }

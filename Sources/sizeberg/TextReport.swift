@@ -12,14 +12,14 @@ struct TextReport {
         if let walked = report.walkedGroupCount, let reused = report.reusedGroupCount, reused > 0 {
             lines.append("Walked \(walked) changed folders, reused \(reused) unchanged ones from the last scan.")
         }
-        lines.append("Disk: \(bytes(report.volume.freeBytes)) free of \(bytes(report.volume.totalBytes))")
+        lines.append("Disk: \(bytes(report.volume.availableBytes)) free of \(bytes(report.volume.totalBytes))")
         if let overview = report.diskOverview {
             lines.append("  scanned \(bytes(overview.scannedBytes)) · apps \(bytes(overview.installedBytes)) · not scanned \(bytes(overview.notScannedBytes)) · macOS and other volumes \(bytes(overview.otherVolumesBytes))")
         }
         if report.localSnapshots.isEmpty {
             lines.append("No local Time Machine snapshots.")
         } else {
-            lines.append("Warning: \(report.localSnapshots.count) local snapshots hold old blocks. Deleting files frees less until they expire.")
+            lines.append("Warning: \(report.localSnapshots.count) local snapshots hold old blocks. Deleting files gets back less until they expire.")
         }
         if let changed = report.changedCloneBytes, changed > 0 {
             let files = report.changedCloneFiles ?? 0
@@ -29,10 +29,10 @@ struct TextReport {
             lines.append("\(report.errorCount.formatted()) entries could not be read.")
         }
         lines.append("")
-        lines.append("du would report        \(pad(bytes(report.duTotalBytes), 10))")
-        lines.append("Really on disk         \(pad(bytes(report.trueTotalBytes), 10))")
-        lines.append("  shared between groups  \(bytes(report.sharedTogetherBytes)) (frees only when every copy goes)")
-        lines.append("  shared with outside    \(bytes(report.sharedOutsideBytes)) (other folders or snapshots hold a copy)")
+        lines.append("Finder (du) shows      \(pad(bytes(report.duTotalBytes), 10))")
+        lines.append("Uses                   \(pad(bytes(report.trueTotalBytes), 10)) (shared data counted once)")
+        lines.append("  shared between items   \(bytes(report.sharedTogetherBytes)) (comes back only when every copy goes)")
+        lines.append("  shared with outside    \(bytes(report.sharedOutsideBytes)) (another folder or a snapshot keeps a copy)")
 
         appendStalePlan(&lines)
         appendLargest(&lines)
@@ -50,10 +50,10 @@ struct TextReport {
         lines.append("Stale worktrees: \(stale.count) safe to remove, \(withWork.count) with local work")
         guard !stale.isEmpty || !withWork.isEmpty else { return }
         let selection = report.staleSelection
-        lines.append("  Remove the safe ones and clean the package stores: frees \(bytes(report.freeableBytes(selection: selection)))")
-        lines.append("  (du would claim \(bytes(report.apparentBytes(selection: selection))) for the same folders)")
+        lines.append("  Remove the safe ones and clean the package stores: get back \(bytes(report.freeableBytes(selection: selection)))")
+        lines.append("  (Finder (du) shows \(bytes(report.apparentBytes(selection: selection))) for the same folders)")
         lines.append("")
-        lines.append(row("Worktree", "Status", "Last active", "du says", "Frees alone"))
+        lines.append(row("Worktree", "Status", "Last active", "Finder shows", "Get back"))
         for group in (stale + withWork).sorted(by: { $0.apparentBytes > $1.apparentBytes }) {
             lines.append(row(
                 group.name,
@@ -71,8 +71,8 @@ struct TextReport {
             .sorted { $0.freeableAloneBytes > $1.freeableAloneBytes }
             .prefix(Self.largestCount)
         lines.append("")
-        lines.append("Largest folders by what deleting them alone frees")
-        lines.append(row("Folder", "Biggest bucket", "", "du says", "Frees alone"))
+        lines.append("Largest folders by what deleting them alone gets back")
+        lines.append(row("Folder", "Biggest bucket", "", "Finder shows", "Get back"))
         for group in largest {
             let biggest = group.buckets.max { $0.freeableAloneBytes < $1.freeableAloneBytes }
             lines.append(row(
@@ -89,8 +89,8 @@ struct TextReport {
         let caches = report.groups.filter { $0.kind == .cache }.sorted { $0.apparentBytes > $1.apparentBytes }
         guard !caches.isEmpty else { return }
         lines.append("")
-        lines.append("Caches (a clean frees the alone column; clones elsewhere keep the rest)")
-        lines.append(row("Cache", "Clean with", "", "du says", "Frees alone"))
+        lines.append("Caches (a clean gets back the last column; clones elsewhere keep the rest)")
+        lines.append(row("Cache", "Clean with", "", "Finder shows", "Get back"))
         for group in caches {
             lines.append(row(group.name, group.cleanupCommand ?? "", "", bytes(group.apparentBytes), bytes(group.freeableAloneBytes)))
         }
@@ -102,7 +102,7 @@ struct TextReport {
         lines.append("")
         lines.append("Containers and system")
         for group in system {
-            lines.append("  \(pad(group.name, 22)) \(pad(bytes(group.apparentBytes), 10)) on disk")
+            lines.append("  \(pad(group.name, 22)) \(pad(bytes(group.apparentBytes), 10)) uses")
             for noteLine in (group.note ?? "").split(separator: "\n") {
                 lines.append("      \(noteLine)")
             }
