@@ -31,13 +31,17 @@ struct ClaudeScratchpads {
     let root: String
     let projectsFolder: String
     let now: Date
+    /// Auto cleanup waits longer than the list: a session resumed the next day still finds its scratch.
+    let idleTime: TimeInterval
 
     init(root: String = "/private/tmp/claude-\(getuid())",
          projectsFolder: String = NSHomeDirectory() + "/.claude/projects",
-         now: Date = Date()) {
+         now: Date = Date(),
+         idleTime: TimeInterval = ClaudeScratchpads.idleTime) {
         self.root = root
         self.projectsFolder = projectsFolder
         self.now = now
+        self.idleTime = idleTime
     }
 
     /// Every session folder of this user, newest project folders first in name order.
@@ -99,7 +103,7 @@ struct ClaudeScratchpads {
         let transcript = projectsFolder + "/" + project + "/" + session
         let touched = [transcript + ".jsonl", transcript, folder, folder + "/scratchpad"].compactMap(Self.modified)
         guard let last = touched.max() else { return true }
-        return now.timeIntervalSince(last) >= Self.idleTime
+        return now.timeIntervalSince(last) >= idleTime
     }
 
     /// A real folder, not a symbolic link, owned by this user.

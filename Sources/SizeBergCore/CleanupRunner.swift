@@ -99,13 +99,14 @@ public enum CleanupRunner {
     }
 
     /// Checks an item again right before deleting it: the scan may be minutes old. Nil means safe to run.
-    static func reasonToSkip(_ step: CleanupStep) -> String? {
+    /// `minimumQuietTime` makes agent waste wait longer than the list asks, for auto cleanup.
+    static func reasonToSkip(_ step: CleanupStep, minimumQuietTime: TimeInterval = 0) -> String? {
         // An agent waste item holds many folders. The first one can be gone while the rest still need their checks.
         switch step.section {
         case .scratchpads:
-            return ClaudeScratchpads().reasonToSkip(step.folders)
+            return ClaudeScratchpads(idleTime: max(ClaudeScratchpads.idleTime, minimumQuietTime)).reasonToSkip(step.folders)
         case .tempLeftovers, .toolCaches, .cacheFolders:
-            return TempLeftovers().reasonToSkip(step.folders)
+            return TempLeftovers(minimumQuietTime: minimumQuietTime).reasonToSkip(step.folders)
         case .other:
             return "Shown for its size only."
         case nil:
@@ -278,11 +279,11 @@ public enum CleanupRunner {
         return .partlyDone("Kept \(kept) of \(step.folders.count) folders: they are gone or hold files git tracks.")
     }
 
-    public static func run(_ step: CleanupStep) -> CleanupOutcome {
+    public static func run(_ step: CleanupStep, minimumQuietTime: TimeInterval = 0) -> CleanupOutcome {
         if step.isTrim {
             return runTrim(step)
         }
-        if let reason = reasonToSkip(step) {
+        if let reason = reasonToSkip(step, minimumQuietTime: minimumQuietTime) {
             return .skipped(reason)
         }
         if step.kind == .worktree, let git = Shell.find("git") {

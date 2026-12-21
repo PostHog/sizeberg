@@ -37,7 +37,16 @@ The app is about 3.5 MB, the download about 1.8 MB. While a rescan runs it uses 
 
 See [RELEASING.md](RELEASING.md) for how releases are built, signed and published.
 
-SizeBerg also lives in the menu bar: it keeps running after the window closes, with a Dock icon only while the window is open, and adds itself to your login items once (remove it in System Settings to stop that). The iceberg is an outline while the disk has room, solid under 25% free, and red under 10%. It warns when free space falls under 10% or drops 20 GB within an hour, and when temp and agent folders grow 20 GB between scans. Without the window it scans about every 6 hours, or right after free space drops, through the bundled CLI at background priority. There are no settings for any of this.
+SizeBerg also lives in the menu bar: it keeps running after the window closes, with a Dock icon only while the window is open, and adds itself to your login items once (remove it in System Settings to stop that). The iceberg is an outline while the disk has room, solid under 25% free, and red under 10%. It warns when free space falls under 10% or drops 20 GB within an hour, and when temp and agent folders grow 20 GB between scans. Without the window it scans about every 6 hours, or right after free space drops, through the bundled CLI at background priority. There are no settings for any of this, except auto cleanup.
+
+### Auto cleanup
+
+Off until you turn on "Clean up automatically" in the menu bar. Then, every hour, SizeBerg scans in the background and deletes what costs a rebuild or a checkout, never work:
+
+- stale worktrees without local work: every commit on a branch or a remote, nothing uncommitted, no agent or process in them;
+- Claude Code scratch folders, leftover temp folders and tool caches, unchanged for 2 days (the list offers them sooner). For a scratch folder, the session's transcript counts as a change.
+
+Folders in `~/.cache` without a cache marker, folders next to your repositories, package stores and main checkouts stay manual. Every item is checked again right before it goes, the same way Clean Up checks it. The menu shows what auto cleanup freed in the last 24 hours; the log is `auto-cleanup.json` in `~/Library/Application Support/SizeBerg`.
 
 ## What it scans
 

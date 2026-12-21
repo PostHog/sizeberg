@@ -25,10 +25,23 @@ final class DiskWatcher {
     private var scanWanted = false
     private var volumeReading: Task<Void, Never>?
 
+    static let autoCleanupKey = "autoCleanup"
+    /// Off until someone turns it on: it deletes without asking.
+    var autoCleanup: Bool = UserDefaults.standard.bool(forKey: DiskWatcher.autoCleanupKey) {
+        didSet {
+            UserDefaults.standard.set(autoCleanup, forKey: Self.autoCleanupKey)
+            if autoCleanup { check() }
+        }
+    }
+    private(set) var autoCleanupLog = AutoCleanup.loadLog()
+    private var lastAutoCleanup = Date.distantPast
+    /// Auto cleanup works from a fresh report, so it waits for the scan it asked for.
+    private var autoCleanupWaitsForScan = false
+
     init(model: ScanModel) {
         self.model = model
         model.scanFinished = { [weak self] previous, report in
-            MainActor.assumeIsolated { self?.warnAboutGrowth(from: previous, to: report) }
+            MainActor.assumeIsolated { self?.scanFinished(previous: previous, report: report) }
         }
         timer = Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
@@ -93,6 +106,17 @@ final class DiskWatcher {
         }
         // A scan would replace the report under an open cleanup sheet.
         guard model.cleanup == nil, Date().timeIntervalSince(lastScanAttempt) > Self.checkInterval else { return }
+        if autoCleanup, !model.isBusy, Date().timeIntervalSince(lastAutoCleanup) > AutoCleanup.interval {
+            lastAutoCleanup = Date()
+            // A fresh report is good enough: every item is checked again right before it goes.
+            if model.reportAge < ScanModel.freshFor {
+                runAutoCleanup()
+            } else {
+                autoCleanupWaitsForScan = true
+                scanInBackground()
+            }
+            return
+        }
         let retryIsDue = Date().timeIntervalSince(lastScanAttempt) > Self.retryInterval
         if scanWanted || (model.reportAge > DiskWatch.scanInterval && retryIsDue) {
             scanInBackground()
@@ -104,6 +128,22 @@ final class DiskWatcher {
         lastScanAttempt = Date()
         scanWanted = false
         model.scanInBackground()
+    }
+
+    private func scanFinished(previous: Report?, report: Report) {
+        warnAboutGrowth(from: previous, to: report)
+        guard autoCleanupWaitsForScan else { return }
+        autoCleanupWaitsForScan = false
+        runAutoCleanup()
+    }
+
+    /// In a task, so it starts after the model has finished taking a new report: it is still busy until then.
+    private func runAutoCleanup() {
+        Task {
+            guard await model.runAutoCleanup() != nil else { return }
+            autoCleanupLog = AutoCleanup.loadLog()
+            scanInBackground()
+        }
     }
 
     private func warnAboutGrowth(from previous: Report?, to report: Report) {
@@ -178,6 +218,8 @@ struct MenuBarContent: View {
                 Divider()
                 reclaimable(report.reclaimable)
                 Divider()
+                autoCleanup
+                Divider()
                 Text(model.isBusy ? "Scanning…" : "Scanned \(report.scannedAt.formatted(.relative(presentation: .named)))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -220,6 +262,29 @@ struct MenuBarContent: View {
             line("Stale worktrees and stores", summary.staleBytes)
             line("Agent waste", summary.agentWasteBytes)
             line("Build output and caches", summary.buildOutputBytes)
+        }
+    }
+
+    private var autoCleanup: some View {
+        @Bindable var watcher = watcher
+        let recent = AutoCleanup.runs(in: watcher.autoCleanupLog, within: 24 * 60 * 60)
+        let freed = recent.reduce(0) { $0 + $1.bytes }
+        let names = recent.flatMap(\.items).map(\.name)
+        return VStack(alignment: .leading, spacing: 4) {
+            Toggle("Clean up automatically", isOn: $watcher.autoCleanup)
+                .help("Every hour: stale worktrees with every commit on a branch or remote and nothing uncommitted, and agent scratch, temp leftovers and tool caches unchanged for 2 days. Never anything in use or with local work.")
+            if watcher.autoCleanup || !recent.isEmpty {
+                Text(recent.isEmpty ? "Nothing deleted in the last 24 hours" : "Freed about \(bytes(freed)) in the last 24 hours")
+                    .font(.callout)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            if !names.isEmpty {
+                Text(names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : ""))
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(2)
+            }
         }
     }
 

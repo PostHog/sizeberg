@@ -47,10 +47,14 @@ struct TempLeftovers {
     let tempRoots: [String]
     let cacheRoot: String
     let now: Date
+    /// Auto cleanup asks for a longer wait than the list does. Zero keeps each folder's own wait.
+    let minimumQuietTime: TimeInterval
 
     init(tempRoots: [String] = ["/private/tmp", realPath(NSTemporaryDirectory())],
          cacheRoot: String = NSHomeDirectory() + "/.cache",
-         now: Date = Date()) {
+         now: Date = Date(),
+         minimumQuietTime: TimeInterval = 0) {
+        self.minimumQuietTime = minimumQuietTime
         // TMPDIR can be /tmp itself, or a folder inside it. A root inside another one is covered by it.
         let resolved = tempRoots.map(realPath).reduce(into: [String]()) { roots, root in
             if !roots.contains(root) { roots.append(root) }
@@ -180,7 +184,7 @@ struct TempLeftovers {
     private func quietTime(for folder: String) -> TimeInterval {
         let inCacheRoot = (folder as NSString).deletingLastPathComponent == cacheRoot
         let tagged = FileManager.default.fileExists(atPath: folder + "/CACHEDIR.TAG")
-        return inCacheRoot && !tagged ? Self.cacheFolderQuietTime : Self.quietTime
+        return max(inCacheRoot && !tagged ? Self.cacheFolderQuietTime : Self.quietTime, minimumQuietTime)
     }
 
     /// The folder and the files directly in it, since writing into a subfolder does not change the folder itself.

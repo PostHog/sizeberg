@@ -1,0 +1,72 @@
+import Foundation
+@testable import SizeBergCore
+import Testing
+
+/// Auto cleanup deletes without anyone looking, so it may only take what costs a rebuild or a
+/// checkout, and must wait longer than the list does.
+struct AutoCleanupTests {
+    private static func item(_ id: Int, _ kind: GroupKind, section: AgentWasteSection? = nil, status: WorktreeStatus? = nil,
+                             working: Bool = false, selectable: Bool = true) -> GroupReport {
+        var group = GroupReport(id: id, kind: kind, name: "item\(id)", paths: ["/x/\(id)"], git: nil, buckets: [],
+                                apparentBytes: 1, privateBytes: 1, freeableAloneBytes: 1, selectable: selectable,
+                                cleanupCommand: selectable ? "rm -rf /x/\(id)" : nil, note: nil, section: section)
+        if let status {
+            group.git = GitInfo(repoPath: "/repo", branch: "b\(id)", headDate: nil, lastActive: nil, upstreamGone: false,
+                                mergedIntoDefault: nil, hasUncommittedChanges: false, hasUnpushedCommits: false, status: status)
+        }
+        if working {
+            group.agent = AgentState(lastActive: nil, isWorking: true)
+        }
+        return group
+    }
+
+    @Test func takesOnlyWhatCostsARebuildOrACheckout() {
+        let groups = [
+            Self.item(0, .worktree, status: .stale),
+            Self.item(1, .worktree, status: .staleWithLocalWork),
+            Self.item(2, .worktree, status: .active),
+            Self.item(3, .worktree, status: .stale, working: true),
+            Self.item(4, .cache, section: .scratchpads),
+            Self.item(5, .cache, section: .tempLeftovers),
+            Self.item(6, .cache, section: .toolCaches),
+            Self.item(7, .cache, section: .cacheFolders),
+            Self.item(8, .cache, section: .scratchpads, selectable: false),
+            Self.item(9, .cache),
+            Self.item(10, .project),
+            Self.item(11, .mainCheckout, status: .active, selectable: false),
+        ]
+        let report = Report(scannedAt: Date(), durationSeconds: 1, roots: [], fileCount: 1, errorCount: 0,
+                            volume: VolumeInfo(totalBytes: 1, freeBytes: 1, availableForImportantUsageBytes: nil),
+                            localSnapshots: [], groups: groups, sharedSets: [])
+
+        #expect(AutoCleanup.selection(in: report) == [0, 4, 5, 6])
+    }
+
+    /// The list offers a temp leftover after 6 hours; auto cleanup waits 2 days, checked right before deleting.
+    @Test func agentWasteWaitsTwoDays() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("sizeberg-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let temp = base + "/tmp"
+        try FileManager.default.createDirectory(atPath: temp + "/tmpaa11bb22", withIntermediateDirectories: true)
+        let folder = realPath(temp) + "/tmpaa11bb22"
+        let dayLater = Date().addingTimeInterval(24 * 60 * 60)
+
+        #expect(TempLeftovers(tempRoots: [temp], cacheRoot: base + "/cache", now: dayLater).reasonToSkip([folder]) == nil)
+        #expect(TempLeftovers(tempRoots: [temp], cacheRoot: base + "/cache", now: dayLater, minimumQuietTime: AutoCleanup.quietTime)
+            .reasonToSkip([folder]) == "tmpaa11bb22 changed since the scan.")
+    }
+
+    @Test func logKeepsAMonthAndSumsTheLastDay() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sizeberg-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let now = Date()
+        let item = AutoCleanup.Run.Item(name: "old-worktree", path: "/x")
+        AutoCleanup.record(.init(date: now.addingTimeInterval(-40 * 86_400), bytes: 5, items: [item]), in: file, now: now)
+        AutoCleanup.record(.init(date: now.addingTimeInterval(-2 * 86_400), bytes: 7, items: [item]), in: file, now: now)
+        AutoCleanup.record(.init(date: now.addingTimeInterval(-3600), bytes: 11, items: [item]), in: file, now: now)
+
+        let log = AutoCleanup.loadLog(from: file)
+        #expect(log.map(\.bytes) == [7, 11])
+        #expect(AutoCleanup.runs(in: log, within: 86_400, now: now).map(\.bytes) == [11])
+    }
+}
