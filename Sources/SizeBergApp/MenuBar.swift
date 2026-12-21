@@ -214,6 +214,7 @@ struct MenuBarLabel: View {
 struct MenuBarContent: View {
     let watcher: DiskWatcher
     let model: ScanModel
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -231,14 +232,30 @@ struct MenuBarContent: View {
             HStack {
                 Button("Open SizeBerg") { NotificationCenter.default.post(name: .showMainWindow, object: nil) }
                     .keyboardShortcut(.defaultAction)
+                    .fixedSize()
                 Button("Scan Now") { watcher.scanNow() }
                     .disabled(model.isBusy)
+                    .fixedSize()
                 Spacer()
-                Button("Quit") { NSApp.terminate(nil) }
+                // Icons, so four actions fit the popup without cutting their names short.
+                Button("Settings…", systemImage: "gearshape") {
+                    // From the menu bar SizeBerg may have no Dock icon; Settings needs the app in front.
+                    NSApp.setActivationPolicy(.regular)
+                    openSettings()
+                    NSApp.activate()
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Settings…")
+                Button("Quit SizeBerg", systemImage: "power") { NSApp.terminate(nil) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Quit SizeBerg")
             }
         }
         .padding(14)
-        .frame(width: 300)
+        // Wide enough for the two named buttons and the two icons at full length.
+        .frame(width: 320)
     }
 
     @ViewBuilder
@@ -269,9 +286,9 @@ struct MenuBarContent: View {
         let names = recent.flatMap(\.items).map(\.name)
         let failures = recent.flatMap(\.failures)
         return VStack(alignment: .leading, spacing: 4) {
-            Toggle("Clean up safe leftovers every hour", isOn: $watcher.autoCleanup)
+            Toggle(AutoCleanupWords.toggle, isOn: $watcher.autoCleanup)
             // The scope is what makes it safe, so it is always in sight, not in a tooltip.
-            Text("Worktrees whose commits are all on a branch, and agent scratch unchanged for 2 days. Never local work, ignored files like .env, or anything in use.")
+            Text(AutoCleanupWords.scope)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

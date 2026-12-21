@@ -11,7 +11,7 @@ public enum AutoCleanup {
     public static let interval: TimeInterval = 60 * 60
     public static let quietTime: TimeInterval = 48 * 60 * 60
     /// Runs older than this leave the log.
-    static let keepTime: TimeInterval = 30 * 24 * 60 * 60
+    public static let keepTime: TimeInterval = 30 * 24 * 60 * 60
 
     /// One auto cleanup that deleted something or failed to.
     public struct Run: Codable, Sendable, Equatable {

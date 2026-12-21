@@ -14,6 +14,8 @@
 
 - One set of words for sizes everywhere, the app, the menu bar and the command line: **free** (empty space, as Finder shows it), **get back** (what deleting returns), **uses** (space really taken), **Finder shows** (every copy counted in full) and **shared**. They replace "du says", "Really on disk", "Frees alone", "Frees if deleted" and "Can free". The menu bar and the sidebar show the same free space and the same disk bar; before, they differed by the space macOS can purge.
 
+- Settings window (⌘, or Settings… in the menu bar) with the auto cleanup switch and its recent runs: when each ran, what it got back, which items went, and what failed and why, for 30 days.
+
 ## 0.1.10
 
 - The menu bar reads free space off the main thread. On a busy disk the reading can take a moment, and the menu and window froze for that long, at start and every 5 minutes.
