@@ -48,6 +48,7 @@ final class ScanModel {
     private(set) var report: Report?
     private(set) var isScanning = false
     private(set) var isBackgroundScanning = false
+    private(set) var isAutoCleaning = false
     /// Kept to stop it on quit: a helper left running would write the same cache as the next scan.
     private var scanHelper: Process?
     /// Called after every finished scan, in the window or in the background, with the report it replaced.
@@ -118,7 +119,7 @@ final class ScanModel {
 
     /// A scan or a cleanup is running: scanning while folders are deleted would report a half state.
     var isBusy: Bool {
-        isAnyScanRunning || cleanup?.phase == .running
+        isAnyScanRunning || cleanup?.phase == .running || isAutoCleaning
     }
 
     var isAnyScanRunning: Bool {
@@ -329,7 +330,7 @@ final class ScanModel {
     /// Opens the confirmation sheet for the selection.
     func prepareCleanup() {
         // A scan may run: the sheet opens on the current report, and only deleting waits for the scan.
-        guard let report, !selection.isEmpty, cleanup == nil else { return }
+        guard let report, !selection.isEmpty, cleanup == nil, !isAutoCleaning else { return }
         let plan = CleanupRunner.plan(for: report, selection: selection)
         cleanup = CleanupSession(
             items: plan.steps.map { CleanupSession.Item(step: $0) },
@@ -364,7 +365,7 @@ final class ScanModel {
     /// Runs the steps one after another, off the main thread, and measures free space around them.
     func runCleanup() {
         // Deleting while a scan reads the same folders would leave the report half old, half new.
-        guard var session = cleanup, session.phase == .confirm, !isAnyScanRunning else { return }
+        guard var session = cleanup, session.phase == .confirm, !cleanupIsBlocked else { return }
         session.phase = .running
         session.freeBefore = CleanupRunner.freeBytes()
         cleanup = session
@@ -386,6 +387,44 @@ final class ScanModel {
             cleanup?.freeAfter = CleanupRunner.freeBytes()
             cleanup?.phase = .finished
         }
+    }
+
+    /// A manual cleanup and an auto cleanup must not delete the same folders at once.
+    var cleanupIsBlocked: Bool {
+        isAnyScanRunning || isAutoCleaning
+    }
+
+    /// Deletes what auto cleanup may in the current report, and logs it. Each step is checked again,
+    /// unattended, right before it runs. `isWanted` is asked before every step, so turning auto cleanup
+    /// off stops a run. Nil when nothing was deleted and nothing failed.
+    func runAutoCleanup(while isWanted: () -> Bool) async -> AutoCleanup.Run? {
+        guard let report, !isBusy, cleanup == nil else { return nil }
+        let steps = AutoCleanup.steps(in: report)
+        guard !steps.isEmpty else { return nil }
+        isAutoCleaning = true
+        let freeBefore = await Task.detached(priority: .background) { CleanupRunner.freeBytes() }.value
+        var ran: [CleanupStep] = []
+        var failures: [AutoCleanup.Run.Failure] = []
+        for step in steps {
+            guard isWanted() else { break }
+            let outcome = await Task.detached(priority: .background) {
+                CleanupRunner.run(step, unattended: true)
+            }.value
+            if case let .failed(reason) = outcome {
+                failures.append(.init(name: step.name, reason: reason))
+            }
+            guard outcome.ran else { continue }
+            ran.append(step)
+            selection.subtract(step.groupIDs)
+            deletedIDs.formUnion(step.groupIDs)
+        }
+        let freeAfter = await Task.detached(priority: .background) { CleanupRunner.freeBytes() }.value
+        isAutoCleaning = false
+        guard !ran.isEmpty || !failures.isEmpty else { return nil }
+        let items = ran.flatMap(\.groupIDs).compactMap { report.group($0) }.map { AutoCleanup.Run.Item(name: $0.name, path: $0.path) }
+        let run = AutoCleanup.Run(date: Date(), bytes: max(0, freeAfter - freeBefore), items: items, failures: failures)
+        AutoCleanup.record(run)
+        return run
     }
 
     /// Deleted items free more together than alone; trims add what each frees alone.

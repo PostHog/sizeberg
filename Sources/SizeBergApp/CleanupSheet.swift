@@ -120,10 +120,10 @@ struct CleanupSheet: View {
             Spacer()
             switch session.phase {
             case .confirm:
-                if model.isAnyScanRunning {
+                if model.cleanupIsBlocked {
                     // Says why Delete waits, instead of a silently disabled button.
                     ProgressView().controlSize(.small)
-                    Text("Waiting for the scan to finish")
+                    Text(model.isAutoCleaning ? "Waiting for auto cleanup to finish" : "Waiting for the scan to finish")
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
@@ -134,7 +134,7 @@ struct CleanupSheet: View {
                 }
                 .prominentButtonStyle()
                 .tint(.red)
-                .disabled(session.items.isEmpty || model.isAnyScanRunning)
+                .disabled(session.items.isEmpty || model.cleanupIsBlocked)
             case .running:
                 Button("Done") {}
                     .disabled(true)

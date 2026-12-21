@@ -47,10 +47,14 @@ struct TempLeftovers {
     let tempRoots: [String]
     let cacheRoot: String
     let now: Date
+    /// Auto cleanup asks for a longer wait than the list does. Zero keeps each folder's own wait.
+    let minimumQuietTime: TimeInterval
 
     init(tempRoots: [String] = ["/private/tmp", realPath(NSTemporaryDirectory())],
          cacheRoot: String = NSHomeDirectory() + "/.cache",
-         now: Date = Date()) {
+         now: Date = Date(),
+         minimumQuietTime: TimeInterval = 0) {
+        self.minimumQuietTime = minimumQuietTime
         // TMPDIR can be /tmp itself, or a folder inside it. A root inside another one is covered by it.
         let resolved = tempRoots.map(realPath).reduce(into: [String]()) { roots, root in
             if !roots.contains(root) { roots.append(root) }
@@ -129,26 +133,39 @@ struct TempLeftovers {
 
     /// Checks the folders again right before they are deleted: the scan may be hours old.
     func reasonToSkip(_ folders: [String]) -> String? {
+        let reasons = reasonsToSkip(folders)
+        return folders.lazy.compactMap { reasons[$0] }.first
+    }
+
+    /// Why each folder stays, with one look at the process table for all of them. A folder missing from
+    /// the result can go; one that is gone already is left out.
+    func reasonsToSkip(_ folders: [String]) -> [String: String] {
         let existing = folders.filter { FileManager.default.fileExists(atPath: $0) }
         let inUse = AgentActivity.pathsInUse(under: existing)
+        var reasons: [String: String] = [:]
         for folder in existing {
-            let name = (folder as NSString).lastPathComponent
-            guard roots.contains((folder as NSString).deletingLastPathComponent), Self.isOwnFolder(folder) else {
-                return "\(name) is not a temp or cache folder of yours."
-            }
-            if let holder = Self.holder(of: folder, in: inUse) {
-                return "A running process uses \(name) (\(holder))."
-            }
-            let quietTime = quietTime(for: folder)
-            if !isQuiet(folder, for: quietTime) {
-                return "\(name) changed since the scan."
-            }
-            if let reason = activityDeepInside(folder, quietTime: quietTime) {
-                return "\(name) \(reason)."
-            }
-            if holdsGitData(folder) {
-                return "\(name) holds a git repository now."
-            }
+            reasons[folder] = reasonToSkip(folder, inUse: inUse)
+        }
+        return reasons
+    }
+
+    private func reasonToSkip(_ folder: String, inUse: [AgentActivity.ProcessFolder]) -> String? {
+        let name = (folder as NSString).lastPathComponent
+        guard roots.contains((folder as NSString).deletingLastPathComponent), Self.isOwnFolder(folder) else {
+            return "\(name) is not a temp or cache folder of yours."
+        }
+        if let holder = Self.holder(of: folder, in: inUse) {
+            return "A running process uses \(name) (\(holder))."
+        }
+        let quietTime = quietTime(for: folder)
+        if !isQuiet(folder, for: quietTime) {
+            return "\(name) changed since the scan."
+        }
+        if let reason = activityDeepInside(folder, quietTime: quietTime) {
+            return "\(name) \(reason)."
+        }
+        if holdsGitData(folder) {
+            return "\(name) holds a git repository now."
         }
         return nil
     }
@@ -180,7 +197,7 @@ struct TempLeftovers {
     private func quietTime(for folder: String) -> TimeInterval {
         let inCacheRoot = (folder as NSString).deletingLastPathComponent == cacheRoot
         let tagged = FileManager.default.fileExists(atPath: folder + "/CACHEDIR.TAG")
-        return inCacheRoot && !tagged ? Self.cacheFolderQuietTime : Self.quietTime
+        return max(inCacheRoot && !tagged ? Self.cacheFolderQuietTime : Self.quietTime, minimumQuietTime)
     }
 
     /// The folder and the files directly in it, since writing into a subfolder does not change the folder itself.

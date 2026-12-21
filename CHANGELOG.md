@@ -10,6 +10,8 @@
 - New "Folders in ~/.cache" section under Agent waste: folders there without a cache marker, one item each. Agents had moved run output and clones from /tmp to ~/.cache, where SizeBerg did not look: 113 folders and about 97 GB on the test machine. A folder can go after 7 days without changes and with no process using it; one that holds a git repository stays.
 - Apps and Homebrew are listed for their size only, never offered for deletion.
 
+- Auto cleanup, off by default: "Clean up safe leftovers every hour" in the menu bar deletes stale worktrees without local work, and agent scratch, temp leftovers and tool caches unchanged for 2 days, once an hour after a background scan. Each item is checked again right before it goes; a worktree with files git ignores that only it holds, like a `.env`, stays. From a row of idle sessions or temp folders it takes the folders that are ready and keeps the rest for a later run. Turning it off stops a run between items, and Clean Up waits while a run goes on. The menu shows what it freed in the last 24 hours, measured as free space, and why an item could not be deleted.
+
 ## 0.1.10
 
 - The menu bar reads free space off the main thread. On a busy disk the reading can take a moment, and the menu and window froze for that long, at start and every 5 minutes.
