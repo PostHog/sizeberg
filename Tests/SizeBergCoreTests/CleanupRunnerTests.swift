@@ -265,6 +265,9 @@ struct CleanupRunnerTests {
             scratch/
             next-env.d.ts
             .watchman-cookie-*
+            pipe
+            link
+            locked/
 
             """)
         // The main checkout keeps its copy.
@@ -283,12 +286,20 @@ struct CleanupRunnerTests {
         try text(worktree, ".trunk/out/log", "x\n")
         // Left behind when a branch moved the code: only bytecode, or nothing at all.
         try text(worktree, "old/api/__pycache__/views.cpython-314.pyc", "x\n")
+        try text(worktree, "old/target/debug/tool.d", "x\n")
         try FileManager.default.createDirectory(at: worktree.appendingPathComponent("empty/inner"), withIntermediateDirectories: true)
         try write(worktree, "wheel-data/platlib/tool/bin/tool", Data([0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00]))
         try text(worktree, "scratch/__pycache__/a.pyc", "x\n")
         try text(worktree, "scratch/idea.py", "print('hi')\n")
         try text(worktree, "packages/web/next-env.d.ts", "/// <reference types=\"next\" />\n")
         try text(worktree, ".watchman-cookie-host-1-2", "")
+        // A pipe holds nothing, and opening one would wait for a writer; a link leaves its target.
+        #expect(mkfifo(worktree.appendingPathComponent("pipe").path, 0o644) == 0)
+        try FileManager.default.createSymbolicLink(atPath: worktree.appendingPathComponent("link").path, withDestinationPath: "pipe")
+        // A folder that cannot be read may hold anything.
+        try text(worktree, "locked/inner/secret.txt", "x\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: worktree.appendingPathComponent("locked/inner").path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: worktree.appendingPathComponent("locked/inner").path) }
         try Self.git(["add", ".gitignore", ".env.dev.example", "config.yml.example", "docs/guide.md"], in: worktree)
         try Self.git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "ignore"], in: worktree)
 
@@ -297,6 +308,7 @@ struct CleanupRunnerTests {
         #expect(lost == [
             IgnoredFile(path: ".env.local", looksSecret: true),
             IgnoredFile(path: "config.yml", looksSecret: false),
+            IgnoredFile(path: "locked/", looksSecret: false),
             IgnoredFile(path: "notes.md", looksSecret: false),
             IgnoredFile(path: "scratch/", looksSecret: false),
         ])

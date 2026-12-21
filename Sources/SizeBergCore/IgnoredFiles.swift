@@ -100,26 +100,30 @@ public enum IgnoredFiles {
         }
 
         /// A folder would be lost when any file inside it would; an empty folder holds nothing to lose.
+        /// Only regular files hold content: deleting a link leaves what it points to, and a pipe or a
+        /// socket holds nothing (opening a pipe would also wait for a writer). Anything that cannot be
+        /// read counts as lost.
         func wouldLose(_ path: String) -> Bool {
             if isRebuildable(path) {
                 return false
             }
-            guard path.hasSuffix("/") else { return wouldLoseFile(path) }
-            guard let walk = FileManager.default.enumerator(atPath: worktree + "/" + path) else { return true }
-            // Only files hold content: deleting a link leaves what it points to.
-            while let inner = walk.nextObject() as? String {
-                guard walk.fileAttributes?[.type] as? FileAttributeType == .typeRegular else { continue }
-                if wouldLoseFile(path + inner) {
-                    return true
-                }
+            let full = worktree + "/" + path
+            guard let type = try? FileManager.default.attributesOfItem(atPath: full)[.type] as? FileAttributeType else {
+                return true
             }
-            return false
+            switch type {
+            case .typeDirectory:
+                guard let names = try? FileManager.default.contentsOfDirectory(atPath: full) else { return true }
+                let folder = path.hasSuffix("/") ? path : path + "/"
+                return names.contains { wouldLose(folder + $0) }
+            case .typeRegular:
+                return wouldLoseFile(path)
+            default:
+                return false
+            }
         }
 
         private func wouldLoseFile(_ path: String) -> Bool {
-            if isRebuildable(path) {
-                return false
-            }
             let url = URL(fileURLWithPath: worktree + "/" + path)
             if isCompiled(url) || isInHead(url) {
                 return false

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (unreleased)
 
 - Auto cleanup and the cleanup sheet no longer count files git ignores as lost when nothing would be lost: content git already has in the worktree's HEAD (like a `.env` copied from `.env.example`), compiled binaries (Mach-O, ELF), folders holding only build output or nothing, `next-env.d.ts` and watchman cookies. A folder now counts only when a file inside it would be lost. Before, almost every stale worktree kept a `.env` from setup and auto cleanup never took it: on the test machine it may now delete 83 of 93 stale worktrees, up from 5.
 
