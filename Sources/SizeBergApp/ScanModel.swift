@@ -6,6 +6,7 @@ import SwiftUI
 @Observable
 final class ScanModel {
     enum Filter: String, CaseIterable, Identifiable {
+        case disk = "Disk"
         case all = "All items"
         case worktrees = "Worktrees"
         case folders = "Folders"
@@ -18,6 +19,7 @@ final class ScanModel {
 
         var symbol: String {
             switch self {
+            case .disk: return "internaldrive"
             case .all: return "square.stack.3d.up"
             case .worktrees: return "arrow.triangle.branch"
             case .folders: return "folder"
@@ -193,6 +195,7 @@ final class ScanModel {
                 let report = Scanner(fullScan: full) { progressInput.yield($0) }.run()
                 progressInput.finish()
                 try? report.saveToCache()
+                DiskHistory.record(report)
                 return report
             }.value
             finish(with: report)
@@ -243,6 +246,7 @@ final class ScanModel {
             guard !deletedIDs.contains(group.id) else { return false }
             switch filter {
             case .all: break
+            case .disk: return false
             case .worktrees: guard group.kind == .worktree || group.kind == .mainCheckout else { return false }
             case .folders: guard group.kind == .project else { return false }
             case .caches: guard [.cache, .system, .buildOutput].contains(group.kind), group.section == nil else { return false }

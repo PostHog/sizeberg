@@ -18,7 +18,8 @@ struct SettingsView: View {
             Section("Recent runs") {
                 let runs = AutoCleanup.runs(in: watcher.autoCleanupLog, within: AutoCleanup.keepTime)
                 if runs.isEmpty {
-                    Text(watcher.autoCleanup ? "Nothing deleted yet. Runs that delete something show here for 30 days." : "Runs show here for 30 days once auto cleanup is on.")
+                    let days = Int(AutoCleanup.keepTime / DiskHistory.day)
+                    Text(watcher.autoCleanup ? "Nothing deleted yet. Runs that delete something show here for \(days) days." : "Runs show here for \(days) days once auto cleanup is on.")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(runs, id: \.date) { run in

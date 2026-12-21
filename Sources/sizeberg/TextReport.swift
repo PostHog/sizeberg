@@ -14,7 +14,8 @@ struct TextReport {
         }
         lines.append("Disk: \(bytes(report.volume.availableBytes)) free of \(bytes(report.volume.totalBytes))")
         if let overview = report.diskOverview {
-            lines.append("  scanned \(bytes(overview.scannedBytes)) · apps \(bytes(overview.installedBytes)) · not scanned \(bytes(overview.notScannedBytes)) · macOS and other volumes \(bytes(overview.otherVolumesBytes))")
+            let sections = DiskOverview.Section.allCases.filter { $0 != .free }
+            lines.append("  " + sections.map { "\($0.title) \(bytes(overview.bytes(in: $0)))" }.joined(separator: " · "))
         }
         if report.localSnapshots.isEmpty {
             lines.append("No local Time Machine snapshots.")

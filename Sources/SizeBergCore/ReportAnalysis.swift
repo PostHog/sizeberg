@@ -88,32 +88,6 @@ extension Report {
         walkedGroups.reduce(0) { $0 + $1.apparentBytes }
     }
 
-    /// Where the whole disk goes, from the volume sizes and the scan: nothing beyond the scan is read.
-    /// Nil for reports from before the home volume's own size was recorded.
-    public var diskOverview: DiskOverview? {
-        guard let homeUsed = volume.homeVolumeUsedBytes else { return nil }
-        // Clones never cross volumes, so a shared set with a group elsewhere is elsewhere entirely.
-        let elsewhere = Set(groups.filter { $0.isOnSeparateVolume == true }.map(\.id))
-        let onHome = groups.filter { !elsewhere.contains($0.id) }
-        let items = onHome.filter { !$0.kind.isSizeOnly }.reduce(0) { $0 + $1.freeableAloneBytes }
-        let shared = sharedSets.filter { !$0.groupIDs.contains(where: elsewhere.contains) }.reduce(0) { $0 + $1.bytes }
-        let containers = onHome.filter { $0.kind == .system }.reduce(0) { $0 + $1.apparentBytes }
-        let installed = onHome.filter { $0.kind == .installed }.reduce(0) { $0 + $1.freeableAloneBytes }
-        let scanned = items + shared + containers
-        let containerUsed = max(0, volume.totalBytes - volume.freeBytes)
-        // Free is what Finder shows: it counts space macOS can purge, like old caches and snapshots, which
-        // the home volume reports as used. That space moves from "not scanned" to free.
-        let purgeable = max(0, volume.availableBytes - volume.freeBytes)
-        return DiskOverview(
-            totalBytes: volume.totalBytes,
-            freeBytes: volume.availableBytes,
-            otherVolumesBytes: max(0, containerUsed - homeUsed),
-            installedBytes: installed,
-            scannedBytes: scanned,
-            notScannedBytes: max(0, homeUsed - purgeable - installed - scanned)
-        )
-    }
-
     /// Bytes the scanned folders really occupy, each shared block counted once.
     public var trueTotalBytes: Int64 {
         walkedGroups.reduce(0) { $0 + $1.freeableAloneBytes } + sharedSets.reduce(0) { $0 + $1.bytes }
@@ -269,21 +243,6 @@ extension Report {
             buckets.reduce(0) { $0 + ($1.trackedFolderCount ?? 0) }
         )
     }
-}
-
-/// The disk split into what SizeBerg measures and what it only infers from the volume sizes.
-public struct DiskOverview: Sendable, Equatable {
-    public var totalBytes: Int64
-    public var freeBytes: Int64
-    /// macOS, its Preboot, Recovery and VM volumes, and volumes like the Nix store: the container
-    /// minus the home volume.
-    public var otherVolumesBytes: Int64
-    /// Apps and Homebrew.
-    public var installedBytes: Int64
-    /// Checkouts, caches, agent waste and container disks the scan measures.
-    public var scannedBytes: Int64
-    /// The rest of the home volume: ~/Library, media, and folders the scan does not walk.
-    public var notScannedBytes: Int64
 }
 
 extension GitInfo {

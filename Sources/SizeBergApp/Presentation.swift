@@ -375,6 +375,11 @@ struct CleanupSummaryCell: View {
 }
 
 extension Color {
+    /// A color from a hex value like 0x257DE0.
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
     /// A color that differs between light and dark appearance.
     static func adaptive(light: Color, dark: Color) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in

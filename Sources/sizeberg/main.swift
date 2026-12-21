@@ -87,6 +87,10 @@ if showProgress {
 }
 do {
     try report.saveToCache()
+    // A scan of chosen folders would put most of the disk under "not scanned" and spoil the trend.
+    if roots.isEmpty {
+        DiskHistory.record(report)
+    }
 } catch {
     FileHandle.standardError.write(Data("Could not save the report: \(error)\n".utf8))
 }

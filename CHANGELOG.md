@@ -6,7 +6,7 @@
 - Worktrees whose commits all stay on a branch or a remote now count as stale after 7 quiet days (was 21). Unpushed commits on a branch are no longer local work: `git worktree remove` keeps the branch, so `git worktree add <path> <branch>` brings the work back. Commits on a detached HEAD are on no branch and still hold a worktree back, and so do uncommitted changes. On the test machine this took the safe plan from 29 worktrees and 42 GB to 177 worktrees and 122 GB.
 - Clean Up checks for commits on no branch right before removing a worktree, in place of commits on no remote.
 
-- The sidebar shows the whole disk: what the scan measures, apps and Homebrew, the rest of your volume, and macOS with its other volumes. The text report prints the same line. On the test machine 164 GB of the volume is outside the scan, so a "not scanned" part that grows now shows up.
+- The whole disk in four parts, the same in the sidebar, the menu bar and the text report: your setup (macOS, apps and Homebrew, your checkouts and folders), leftovers (worktrees, caches, agent waste, container disks), not scanned, and free. On the test machine 164 GB of the volume is outside the scan.
 - New "Folders in ~/.cache" section under Agent waste: folders there without a cache marker, one item each. Agents had moved run output and clones from /tmp to ~/.cache, where SizeBerg did not look: 113 folders and about 97 GB on the test machine. A folder can go after 7 days without changes and with no process using it; one that holds a git repository stays.
 - Apps and Homebrew are listed for their size only, never offered for deletion.
 
@@ -15,6 +15,8 @@
 - One set of words for sizes everywhere, the app, the menu bar and the command line: **free** (empty space, as Finder shows it), **get back** (what deleting returns), **uses** (space really taken), **Finder shows** (every copy counted in full) and **shared**. They replace "du says", "Really on disk", "Frees alone", "Frees if deleted" and "Can free". The menu bar and the sidebar show the same free space and the same disk bar; before, they differed by the space macOS can purge.
 
 - Settings window (⌘, or Settings… in the menu bar) with the auto cleanup switch and its recent runs: when each ran, what it got back, which items went, and what failed and why, for 30 days.
+
+- New Disk page at the top of the sidebar: each part of the disk with its pieces, what deleting the leftovers gets back, and a chart of the parts over the last 30 days with how each moved in the last week. A new warning says when the part SizeBerg does not scan grows 20 GB between scans, the way agents moving their output to ~/.cache would.
 
 ## 0.1.10
 
