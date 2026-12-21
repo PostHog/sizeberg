@@ -7,14 +7,10 @@ A `v*` tag builds the app on GitHub Actions, attaches the zip to a GitHub releas
 Done once. Kept here so a rotated key can be set up the same way.
 
 - **Repo.** `PostHog/sizeberg`, public, default branch `main`. Description: "Internal DevEx tool: shows what deleting worktrees, build output and caches really frees on a Mac".
-- **Homebrew tap token.** The PostHog GitHub App behind `GH_APP_HOMEBREW_TAP_RELEASER_*` already writes to the tap for PostPile, phrocs and other tools. Its secrets are environment secrets per repo, so this repo needs its own copy:
+- **Homebrew tap token.** The `releaser-homebrew-tap` GitHub App (client ID `Iv23liiS1eN3X771TfPi`) writes to the tap for PostPile, hog and other tools. This repo gets its token through GitHub Actions OIDC, so it stores no private key:
   - Repo settings › Environments: `homebrew-tap`, with a deployment tag rule `v*` (no branches).
-  - In that environment, `GH_APP_HOMEBREW_TAP_RELEASER_APP_ID` (the app's numeric App ID) and `GH_APP_HOMEBREW_TAP_RELEASER_PRIVATE_KEY` (in 1Password as `releaser-homebrew-tap.<date>.private-key`):
-
-    ```
-    op document get <item id> | gh secret set GH_APP_HOMEBREW_TAP_RELEASER_PRIVATE_KEY -R PostHog/sizeberg --env homebrew-tap
-    gh secret set GH_APP_HOMEBREW_TAP_RELEASER_APP_ID -R PostHog/sizeberg --env homebrew-tap --body <app id>
-    ```
+  - On the app, a workload federation policy (an org owner sets it up): repository `PostHog/sizeberg`, environment `homebrew-tap`, events `push` and `workflow_dispatch`, workflow `release.yml`. A policy takes an environment or a ref, not both; the environment's `v*` rule does the ref check.
+  - `publish-homebrew` has `id-token: write` and calls `actions/create-github-app-token` (v3.5.0 or later) with `client-id` and no `private-key`.
 
 - **Signing environment.** Repo settings › Environments: `desktop-signing`, with a deployment tag rule `v*` (no branches). It holds the Sparkle key, see [Updates](#updates). Both environments exist since 2026-11-05.
 - **Apple secrets.** GitHub org secrets, declared in [posthog-cloud-infra](https://github.com/PostHog/posthog-cloud-infra) `terraform/environments/github/org/secrets/terragrunt.hcl` and shared with selected repos. Until `sizeberg` is in their `selected_repositories`, releases go out ad-hoc signed and cannot update themselves.
