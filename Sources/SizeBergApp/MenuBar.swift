@@ -74,13 +74,9 @@ final class DiskWatcher {
     /// The main window, not Settings: with only Settings open, opening SizeBerg should still bring it back.
     static var mainWindowIsOpen: Bool {
         NSApp.windows.contains { window in
-            window.canBecomeMain && window.identifier?.rawValue != settingsWindowID
-                && (window.isVisible || window.isMiniaturized || NSApp.isHidden)
+            window.canBecomeMain && !window.isSettings && (window.isVisible || window.isMiniaturized || NSApp.isHidden)
         }
     }
-
-    /// What SwiftUI names the window of the `Settings` scene.
-    private static let settingsWindowID = "com_apple_SwiftUI_Settings_window"
 
     func scanNow() {
         if Self.windowIsOpen {
@@ -197,6 +193,13 @@ final class DiskWatcher {
             content.sound = .default
             center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
+    }
+}
+
+extension NSWindow {
+    /// The window of the `Settings` scene, by the name SwiftUI gives it. It shows no scan.
+    var isSettings: Bool {
+        identifier?.rawValue == "com_apple_SwiftUI_Settings_window"
     }
 }
 

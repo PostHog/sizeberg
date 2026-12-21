@@ -100,8 +100,13 @@ final class ScanModel {
         // The last report opens at once, but folders change while the window is closed: rescan when the
         // window comes up and the numbers are a few minutes old. SizeBerg can run for days from the menu
         // bar without a window, and a scan in this process would keep its memory, so nothing scans here until then.
-        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.rescanIfOld() }
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main) { [weak self] notification in
+            // Settings shows no scan, so opening it must not start one in this process.
+            let isSettings = (notification.object as? NSWindow)?.isSettings ?? false
+            MainActor.assumeIsolated {
+                guard !isSettings else { return }
+                self?.rescanIfOld()
+            }
         }
     }
 
