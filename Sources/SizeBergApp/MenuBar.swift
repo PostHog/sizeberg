@@ -30,7 +30,11 @@ final class DiskWatcher {
     var autoCleanup: Bool = UserDefaults.standard.bool(forKey: DiskWatcher.autoCleanupKey) {
         didSet {
             UserDefaults.standard.set(autoCleanup, forKey: Self.autoCleanupKey)
-            if autoCleanup { check() }
+            if autoCleanup {
+                check()
+            } else {
+                autoCleanupWaitsForScan = false
+            }
         }
     }
     private(set) var autoCleanupLog = AutoCleanup.loadLog()
@@ -140,7 +144,7 @@ final class DiskWatcher {
     /// In a task, so it starts after the model has finished taking a new report: it is still busy until then.
     private func runAutoCleanup() {
         Task {
-            guard await model.runAutoCleanup() != nil else { return }
+            guard autoCleanup, await model.runAutoCleanup(while: { self.autoCleanup }) != nil else { return }
             autoCleanupLog = AutoCleanup.loadLog()
             scanInBackground()
         }
@@ -271,8 +275,12 @@ struct MenuBarContent: View {
         let freed = recent.reduce(0) { $0 + $1.bytes }
         let names = recent.flatMap(\.items).map(\.name)
         return VStack(alignment: .leading, spacing: 4) {
-            Toggle("Clean up automatically", isOn: $watcher.autoCleanup)
-                .help("Every hour: stale worktrees with every commit on a branch or remote and nothing uncommitted, and agent scratch, temp leftovers and tool caches unchanged for 2 days. Never anything in use or with local work.")
+            Toggle("Clean up safe leftovers every hour", isOn: $watcher.autoCleanup)
+            // The scope is what makes it safe, so it is always in sight, not in a tooltip.
+            Text("Worktrees whose commits are all on a branch, and agent scratch unchanged for 2 days. Never local work, ignored files like .env, or anything in use.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if watcher.autoCleanup || !recent.isEmpty {
                 Text(recent.isEmpty ? "Nothing deleted in the last 24 hours" : "Freed about \(bytes(freed)) in the last 24 hours")
                     .font(.callout)

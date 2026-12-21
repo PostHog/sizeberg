@@ -45,7 +45,7 @@ struct SizeBergApp: App {
                 Divider()
                 Button("Clean Up Selection…") { model.prepareCleanup() }
                     .keyboardShortcut(.delete, modifiers: [.command])
-                    .disabled(model.cleanup != nil || model.selection.isEmpty)
+                    .disabled(model.cleanup != nil || model.selection.isEmpty || model.isAutoCleaning)
                 Divider()
                 Button("Clear Cache") { model.clearCache() }
                     .keyboardShortcut("r", modifiers: [.command, .option])

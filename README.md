@@ -41,9 +41,9 @@ SizeBerg also lives in the menu bar: it keeps running after the window closes, w
 
 ### Auto cleanup
 
-Off until you turn on "Clean up automatically" in the menu bar. Then, every hour, SizeBerg scans in the background and deletes what costs a rebuild or a checkout, never work:
+Off until you turn on "Clean up safe leftovers every hour" in the menu bar. Then, every hour, SizeBerg scans in the background and deletes what costs a rebuild or a checkout, never work:
 
-- stale worktrees without local work: every commit on a branch or a remote, nothing uncommitted, no agent or process in them;
+- stale worktrees without local work: every commit on a branch or a remote, nothing uncommitted, no files git ignores that only they hold (like a `.env`, which Clean Up would name for you), no agent or process in them;
 - Claude Code scratch folders, leftover temp folders and tool caches, unchanged for 2 days (the list offers them sooner). For a scratch folder, the session's transcript counts as a change.
 
 Folders in `~/.cache` without a cache marker, folders next to your repositories, package stores and main checkouts stay manual. Every item is checked again right before it goes, the same way Clean Up checks it. The menu shows what auto cleanup freed in the last 24 hours; the log is `auto-cleanup.json` in `~/Library/Application Support/SizeBerg`.

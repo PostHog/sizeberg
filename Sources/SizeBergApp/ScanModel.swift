@@ -330,7 +330,7 @@ final class ScanModel {
     /// Opens the confirmation sheet for the selection.
     func prepareCleanup() {
         // A scan may run: the sheet opens on the current report, and only deleting waits for the scan.
-        guard let report, !selection.isEmpty, cleanup == nil else { return }
+        guard let report, !selection.isEmpty, cleanup == nil, !isAutoCleaning else { return }
         let plan = CleanupRunner.plan(for: report, selection: selection)
         cleanup = CleanupSession(
             items: plan.steps.map { CleanupSession.Item(step: $0) },
@@ -365,7 +365,7 @@ final class ScanModel {
     /// Runs the steps one after another, off the main thread, and measures free space around them.
     func runCleanup() {
         // Deleting while a scan reads the same folders would leave the report half old, half new.
-        guard var session = cleanup, session.phase == .confirm, !isAnyScanRunning else { return }
+        guard var session = cleanup, session.phase == .confirm, !cleanupIsBlocked else { return }
         session.phase = .running
         session.freeBefore = CleanupRunner.freeBytes()
         cleanup = session
@@ -389,17 +389,24 @@ final class ScanModel {
         }
     }
 
-    /// Deletes what auto cleanup may in the current report, and logs it. Each step is checked again with
-    /// the longer auto cleanup wait right before it runs. Nil when nothing was deleted.
-    func runAutoCleanup() async -> AutoCleanup.Run? {
+    /// A manual cleanup and an auto cleanup must not delete the same folders at once.
+    var cleanupIsBlocked: Bool {
+        isAnyScanRunning || isAutoCleaning
+    }
+
+    /// Deletes what auto cleanup may in the current report, and logs it. Each step is checked again,
+    /// unattended, right before it runs. `isWanted` is asked before every step, so turning auto cleanup
+    /// off stops a run. Nil when nothing was deleted.
+    func runAutoCleanup(while isWanted: () -> Bool) async -> AutoCleanup.Run? {
         guard let report, !isBusy, cleanup == nil else { return nil }
         let steps = AutoCleanup.steps(in: report)
         guard !steps.isEmpty else { return nil }
         isAutoCleaning = true
         var ran: [CleanupStep] = []
         for step in steps {
+            guard isWanted() else { break }
             let outcome = await Task.detached(priority: .background) {
-                CleanupRunner.run(step, minimumQuietTime: AutoCleanup.quietTime)
+                CleanupRunner.run(step, unattended: true)
             }.value
             guard outcome.ran else { continue }
             ran.append(step)

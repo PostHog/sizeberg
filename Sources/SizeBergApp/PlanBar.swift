@@ -73,7 +73,7 @@ struct PlanBar: View {
         .accessibilityLabel(model.copiedPlan ? "Commands copied" : "More actions")
         Button("Delete \(bytes(deleteBytes))…", role: .destructive) { model.prepareCleanup() }
             .buttonStyle(.borderedProminent)
-            .disabled(plan.steps.isEmpty || model.cleanup?.phase == .running)
+            .disabled(plan.steps.isEmpty || model.cleanup?.phase == .running || model.isAutoCleaning)
             .help("Review what gets deleted first. Nothing is deleted until you confirm, and deleted files skip the Trash.")
     }
 

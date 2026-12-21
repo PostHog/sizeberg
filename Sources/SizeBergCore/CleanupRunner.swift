@@ -13,6 +13,8 @@ public struct CleanupStep: Identifiable, Sendable {
     public var isTrim = false
     public var folders: [String] = []
     public var section: AgentWasteSection? = nil
+    /// For a worktree: its main checkout, which keeps copies of files git ignores.
+    public var repoPath: String? = nil
 
     public var id: String { "\(groupIDs[0])-\(isTrim ? "trim" : "item")" }
 }
@@ -64,7 +66,8 @@ public enum CleanupRunner {
                     groupIDs: [group.id], name: group.name, kind: group.kind, path: group.path,
                     command: command, expectedBytes: group.freeableAloneBytes,
                     folders: group.section != nil || isLegacyScratchpads(group) ? group.paths : [],
-                    section: isLegacyScratchpads(group) ? .scratchpads : group.section
+                    section: isLegacyScratchpads(group) ? .scratchpads : group.section,
+                    repoPath: group.git?.repoPath
                 ))
             }
         }
@@ -99,8 +102,10 @@ public enum CleanupRunner {
     }
 
     /// Checks an item again right before deleting it: the scan may be minutes old. Nil means safe to run.
-    /// `minimumQuietTime` makes agent waste wait longer than the list asks, for auto cleanup.
-    static func reasonToSkip(_ step: CleanupStep, minimumQuietTime: TimeInterval = 0) -> String? {
+    /// `unattended` is auto cleanup, where nobody reads the confirmation: agent waste waits
+    /// `AutoCleanup.quietTime`, and a worktree keeps files git ignores that the sheet would have named.
+    static func reasonToSkip(_ step: CleanupStep, unattended: Bool = false) -> String? {
+        let minimumQuietTime = unattended ? AutoCleanup.quietTime : 0
         // An agent waste item holds many folders. The first one can be gone while the rest still need their checks.
         switch step.section {
         case .scratchpads:
@@ -115,12 +120,25 @@ public enum CleanupRunner {
         guard FileManager.default.fileExists(atPath: step.path) else { return nil }
         switch step.kind {
         case .worktree:
-            return worktreeReasonToSkip(step)
+            if let reason = worktreeReasonToSkip(step) {
+                return reason
+            }
+            return unattended ? ignoredFilesReasonToSkip(step) : nil
         case .project:
             return folderReasonToSkip(step)
         default:
             return nil
         }
+    }
+
+    /// `git worktree remove` takes files git ignores without a word, like a `.env` or notes. The sheet names
+    /// them for a person to decide; with nobody to decide, a worktree that has any stays.
+    private static func ignoredFilesReasonToSkip(_ step: CleanupStep) -> String? {
+        guard let lost = IgnoredFiles.lost(in: step.path, mainCheckout: step.repoPath) else {
+            return "Could not list the files git ignores."
+        }
+        guard let first = lost.first else { return nil }
+        return "Holds files git ignores that would be lost, like \(first.path)."
     }
 
     /// Any process working in it, not only a coding agent: a dev server, an editor or a shell.
@@ -279,11 +297,11 @@ public enum CleanupRunner {
         return .partlyDone("Kept \(kept) of \(step.folders.count) folders: they are gone or hold files git tracks.")
     }
 
-    public static func run(_ step: CleanupStep, minimumQuietTime: TimeInterval = 0) -> CleanupOutcome {
+    public static func run(_ step: CleanupStep, unattended: Bool = false) -> CleanupOutcome {
         if step.isTrim {
             return runTrim(step)
         }
-        if let reason = reasonToSkip(step, minimumQuietTime: minimumQuietTime) {
+        if let reason = reasonToSkip(step, unattended: unattended) {
             return .skipped(reason)
         }
         if step.kind == .worktree, let git = Shell.find("git") {

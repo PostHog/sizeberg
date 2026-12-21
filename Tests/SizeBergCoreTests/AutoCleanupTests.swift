@@ -56,6 +56,31 @@ struct AutoCleanupTests {
             .reasonToSkip([folder]) == "tmpaa11bb22 changed since the scan.")
     }
 
+    /// The sheet names files git ignores before a manual delete. Auto cleanup has nobody to show them
+    /// to, so a worktree with a `.env` only it holds stays.
+    @Test func unattendedCleanupKeepsWorktreesWithIgnoredFiles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sizeberg-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repo = root.appendingPathComponent("repo"), worktree = root.appendingPathComponent("topic")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        let git = try #require(Shell.find("git"))
+        func run(_ arguments: [String], in directory: URL) throws {
+            let result = Shell.run(git, ["-C", directory.path, "-c", "user.name=Test", "-c", "user.email=test@example.com"] + arguments, mergeErrors: true)
+            try #require(result.status == 0, "git \(arguments.joined(separator: " ")): \(result.output)")
+        }
+        try run(["init", "-b", "main"], in: repo)
+        try Data(".env\n".utf8).write(to: repo.appendingPathComponent(".gitignore"))
+        try run(["add", ".gitignore"], in: repo)
+        try run(["commit", "-m", "ignore env"], in: repo)
+        try run(["worktree", "add", "-b", "topic", worktree.path], in: repo)
+        try Data("TOKEN=only-here\n".utf8).write(to: worktree.appendingPathComponent(".env"))
+        let step = CleanupStep(groupIDs: [0], name: "topic", kind: .worktree, path: worktree.path,
+                               command: "git worktree remove", expectedBytes: 0, repoPath: repo.path)
+
+        #expect(CleanupRunner.reasonToSkip(step) == nil)
+        #expect(CleanupRunner.reasonToSkip(step, unattended: true) == "Holds files git ignores that would be lost, like .env.")
+    }
+
     @Test func logKeepsAMonthAndSumsTheLastDay() {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("sizeberg-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
