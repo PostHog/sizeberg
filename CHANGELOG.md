@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Auto cleanup and the cleanup sheet no longer count files git ignores as lost when nothing would be lost: content git already has in the worktree's HEAD (like a `.env` copied from `.env.example`), compiled binaries (Mach-O, ELF), folders holding only build output or nothing, `next-env.d.ts` and watchman cookies. A folder now counts only when a file inside it would be lost. Before, almost every stale worktree kept a `.env` from setup and auto cleanup never took it: on the test machine it may now delete 83 of 93 stale worktrees, up from 5.
+
 ## 0.2.0
 
 - Correct numbers past 192 items. Shared data was tracked in a 256-bit set, so with more items, item 300 counted as item 236 and some items counted as "outside the scan". Items got each other's bytes, or none: on the test machine, with 518 items, "Uses" read 481 GB instead of 423 GB, and 24 worktrees claimed to get back more than Finder shows. There is no item limit now, and folders next to repositories are no longer lumped into "Other folders".
