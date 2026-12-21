@@ -39,11 +39,14 @@ private struct RunRow: View {
 
     var body: some View {
         DisclosureGroup {
-            ForEach(run.items, id: \.path) { item in
+            // Two items or failures can share a name, like worktrees of the same name in two repositories.
+            ForEach(run.items.indices, id: \.self) { index in
+                let item = run.items[index]
                 Text(item.name)
                     .help(item.path)
             }
-            ForEach(run.failures, id: \.name) { failure in
+            ForEach(run.failures.indices, id: \.self) { index in
+                let failure = run.failures[index]
                 Text("\(failure.name): \(failure.reason)")
                     .foregroundStyle(GroupReport.localWorkColor)
             }

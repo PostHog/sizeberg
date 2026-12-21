@@ -121,7 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     /// Opening SizeBerg from Finder or Spotlight while it runs in the menu bar brings the window back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag {
+        // `flag` is true with only Settings open, so ask for the main window itself.
+        if !DiskWatcher.mainWindowIsOpen {
             NotificationCenter.default.post(name: .showMainWindow, object: nil)
         }
         return true

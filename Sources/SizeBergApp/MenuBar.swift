@@ -71,6 +71,17 @@ final class DiskWatcher {
         NSApp.windows.contains { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized || NSApp.isHidden) }
     }
 
+    /// The main window, not Settings: with only Settings open, opening SizeBerg should still bring it back.
+    static var mainWindowIsOpen: Bool {
+        NSApp.windows.contains { window in
+            window.canBecomeMain && window.identifier?.rawValue != settingsWindowID
+                && (window.isVisible || window.isMiniaturized || NSApp.isHidden)
+        }
+    }
+
+    /// What SwiftUI names the window of the `Settings` scene.
+    private static let settingsWindowID = "com_apple_SwiftUI_Settings_window"
+
     func scanNow() {
         if Self.windowIsOpen {
             model.scan()
