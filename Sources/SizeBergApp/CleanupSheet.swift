@@ -54,7 +54,7 @@ struct CleanupSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title(session))
                     .font(.title2.weight(.semibold))
-                Text("This frees about \(bytes(session.expectedBytes)). Deleted files do not go to the Trash and cannot be restored.")
+                Text("You get back about \(bytes(session.expectedBytes)). Deleted files do not go to the Trash and cannot be restored.")
                     .foregroundStyle(.secondary)
                 if !session.deleteItems.isEmpty, !session.trimItems.isEmpty {
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {

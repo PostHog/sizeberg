@@ -101,13 +101,16 @@ extension Report {
         let installed = onHome.filter { $0.kind == .installed }.reduce(0) { $0 + $1.freeableAloneBytes }
         let scanned = items + shared + containers
         let containerUsed = max(0, volume.totalBytes - volume.freeBytes)
+        // Free is what Finder shows: it counts space macOS can purge, like old caches and snapshots, which
+        // the home volume reports as used. That space moves from "not scanned" to free.
+        let purgeable = max(0, volume.availableBytes - volume.freeBytes)
         return DiskOverview(
             totalBytes: volume.totalBytes,
-            freeBytes: volume.freeBytes,
+            freeBytes: volume.availableBytes,
             otherVolumesBytes: max(0, containerUsed - homeUsed),
             installedBytes: installed,
             scannedBytes: scanned,
-            notScannedBytes: max(0, homeUsed - installed - scanned)
+            notScannedBytes: max(0, homeUsed - purgeable - installed - scanned)
         )
     }
 
@@ -224,7 +227,7 @@ extension Report {
     /// Shell commands for the selection, in the order the app runs them.
     public func cleanupPlan(selection: Set<Int>) -> String {
         let steps = CleanupRunner.plan(for: self, selection: selection).steps
-        var lines = ["# SizeBerg cleanup plan: frees about \(ByteFormat.string(freeableBytes(selection: selection)))"]
+        var lines = ["# SizeBerg cleanup plan: gets back about \(ByteFormat.string(freeableBytes(selection: selection)))"]
         let sections: [(String, [GroupKind])] = [
             ("Worktrees (git refuses to remove one with uncommitted changes)", [.worktree]),
             ("Folders: check each one before you delete it", [.project]),

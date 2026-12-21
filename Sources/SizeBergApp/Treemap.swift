@@ -121,7 +121,7 @@ enum TileBuilder {
             tiles.append(Tile(
                 id: "outside",
                 title: "Shared with files outside the scan",
-                detail: "Another folder or a local snapshot holds a copy, so deleting these frees nothing.",
+                detail: "Another folder or a local snapshot holds a copy, so deleting these gets nothing back.",
                 bytes: report.sharedOutsideBytes,
                 groupID: nil,
                 frameColor: outsideColor,
@@ -158,7 +158,7 @@ enum TileBuilder {
         return Tile(
             id: "group-\(group.id)",
             title: group.name,
-            detail: "\(group.statusText). Frees alone \(bytes(group.freeableAloneBytes)), du says \(bytes(group.apparentBytes)).\n\(detail)",
+            detail: "\(group.statusText). Get back \(bytes(group.freeableAloneBytes)), Finder shows \(bytes(group.apparentBytes)).\n\(detail)",
             bytes: group.freeableAloneBytes,
             groupID: group.id,
             frameColor: group.statusColor,
@@ -179,8 +179,8 @@ enum TileBuilder {
         }
         return Tile(
             id: "shared",
-            title: "Shared copy-on-write data",
-            detail: "Clones that several folders hold. This frees only when every folder holding a copy goes.",
+            title: "Shared data",
+            detail: "Data several folders hold. It comes back only when every folder holding a copy goes.",
             bytes: total,
             groupID: nil,
             frameColor: sharedColor,
@@ -221,7 +221,7 @@ struct TreemapView: View {
                     }
                 }
             }
-            Text("Tile size is what deleting the item alone frees. Click to inspect, double-click to add it to the cleanup plan.")
+            Text("Tile size is what deleting the item alone gets back. Click to inspect, double-click to add it to the cleanup plan.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

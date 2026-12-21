@@ -46,7 +46,7 @@ struct GroupDetail: View {
                 }
             }
             if !group.kind.isSizeOnly, group.kind != .buildOutput, !group.isSectionItem, group.apparentBytes > 0 {
-                Section(group.kind == .mainCheckout ? "What deleting the checkout would free" : "What deleting frees") {
+                Section(group.kind == .mainCheckout ? "What deleting the checkout gets back" : "What deleting gets back") {
                     SizeBreakdown(report: report, group: group)
                 }
             }
@@ -131,14 +131,14 @@ struct GroupDetail: View {
         let ids = Set(worktrees.map(\.id))
         let stale = worktrees.filter(\.goesWithStale)
         LabeledContent("Worktrees", value: "\(worktrees.count), \(stale.count) stale")
-        LabeledContent("All together free") {
+        LabeledContent("All of them get back") {
             Text(bytes(report.freeableBytes(selection: ids))).monospacedDigit().fontWeight(.medium)
         }
         LabeledContent("Each alone, added up") {
             Text(bytes(worktrees.reduce(0) { $0 + $1.freeableAloneBytes })).monospacedDigit()
         }
         if !stale.isEmpty {
-            LabeledContent("Stale ones together free") {
+            LabeledContent("Stale ones get back") {
                 Text(bytes(report.freeableBytes(selection: Set(stale.map(\.id))))).monospacedDigit()
             }
         }
@@ -169,7 +169,7 @@ struct GroupDetail: View {
         }
         let leftOut = report.buildOutputLeftOut
         if let text = leftOutText(smallCount: leftOut.smallCount, smallBytes: leftOut.smallBytes, trackedCount: leftOut.trackedCount) {
-            Text(text + ". Thousands of small folders free little, and each makes the next build slower.")
+            Text(text + ". Thousands of small folders get back little, and each makes the next build slower.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
@@ -288,8 +288,8 @@ struct GroupDetail: View {
         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
             GridRow {
                 Text("")
-                label("du says").gridColumnAlignment(.trailing)
-                label("Frees alone").gridColumnAlignment(.trailing)
+                label("Finder shows").gridColumnAlignment(.trailing)
+                label("Get back").gridColumnAlignment(.trailing)
                 label("Files").gridColumnAlignment(.trailing)
             }
             ForEach(group.buckets, id: \.kind) { bucket in

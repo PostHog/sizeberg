@@ -51,54 +51,18 @@ struct SidebarView: View {
             Image(systemName: filter.symbol)
         }
         .badge(groups.count)
-        .help(frees > 0 ? "Deleting every item here that can go frees \(bytes(frees))" : "")
+        .help(frees > 0 ? "Deleting every item here that can go gets back \(bytes(frees))" : "")
         .tag(filter)
     }
 }
 
-/// Where the whole disk goes, free space, and what du claims against what is really on disk.
+/// Where the whole disk goes and how much is free, in the same words as the menu bar.
 struct DiskSummary: View {
     let report: Report
 
     var body: some View {
-        let total = report.volume.totalBytes
-        let used = max(0, total - report.volume.freeBytes)
         VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                if let overview = report.diskOverview {
-                    DiskOverviewBar(overview: overview)
-                } else {
-                    ProgressView(value: Double(used), total: Double(max(total, 1)))
-                        .progressViewStyle(.linear)
-                        .accessibilityLabel("Disk used")
-                }
-                Text("\(bytes(report.volume.freeBytes)) free of \(bytes(total))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
-                GridRow {
-                    Text("du says")
-                        .foregroundStyle(.secondary)
-                    Text(bytes(report.duTotalBytes))
-                        .strikethrough(color: .secondary)
-                        .foregroundStyle(.secondary)
-                        .gridColumnAlignment(.trailing)
-                }
-                GridRow {
-                    Text("Really on disk")
-                        .foregroundStyle(.secondary)
-                    Text(bytes(report.trueTotalBytes))
-                        .fontWeight(.medium)
-                }
-                GridRow {
-                    Text("Shared clones")
-                        .foregroundStyle(.secondary)
-                    Text(bytes(report.sharedTogetherBytes))
-                }
-            }
-            .font(.caption)
-            .monospacedDigit()
+            DiskSpace(volume: report.volume, overview: report.diskOverview)
             Text(scanFacts)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
@@ -118,6 +82,29 @@ struct DiskSummary: View {
             parts.append("\(report.errorCount.formatted()) unreadable")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Free space, then the disk in parts. The sidebar and the menu bar show this same view.
+struct DiskSpace: View {
+    let volume: VolumeInfo
+    /// Nil before the first scan, or for a report from before the overview: then only free space shows.
+    let overview: DiskOverview?
+    var isLow = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(bytes(volume.availableBytes)) free of \(bytes(volume.totalBytes))")
+                .font(.headline)
+                .monospacedDigit()
+                .foregroundStyle(isLow ? GroupReport.localWorkColor : Color.primary)
+            if let overview {
+                DiskOverviewBar(overview: overview)
+            } else {
+                ProgressView(value: 1 - volume.availableShare)
+                    .accessibilityLabel("Disk used")
+            }
+        }
     }
 }
 

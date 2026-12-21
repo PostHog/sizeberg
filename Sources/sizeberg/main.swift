@@ -5,8 +5,8 @@ let usage = """
 Usage: sizeberg [--root PATH]... [--full] [--json | --plan]
        sizeberg --clear-cache
 
-Shows what deleting worktrees, dependencies, build output and caches really frees on APFS,
-where copy-on-write clones make du and Finder count shared data many times.
+Shows what deleting worktrees, dependencies, build output and caches really gets back on APFS,
+where copy-on-write clones make Finder and du count shared data many times.
 
   --root PATH   Folder whose subfolders are scanned. Repeatable. Without it, the scan finds the folders
                 that hold git repositories in your home folder, like ~/workspace or ~/Documents/GitHub.
@@ -77,7 +77,7 @@ let scanner = Scanner(roots: roots.isEmpty ? nil : roots, fullScan: fullScan) { 
             line += " (\(Int(fraction * 100))%)"
         }
         line += ", \(progress.foldersDone.formatted()) of \(progress.foldersTotal.formatted()) folders"
-        line += ", frees at least \(ByteFormat.string(confirmed)) so far"
+        line += ", gets back at least \(ByteFormat.string(confirmed)) so far"
     }
     FileHandle.standardError.write(Data((line + "\u{1B}[K").utf8))
 }

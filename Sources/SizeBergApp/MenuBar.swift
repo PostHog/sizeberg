@@ -171,7 +171,7 @@ final class DiskWatcher {
 
     private var canFreeText: String {
         guard let total = model.report?.reclaimable.totalBytes, total > 0 else { return "Open SizeBerg to see where it went." }
-        return "SizeBerg can free about \(bytes(total))."
+        return "SizeBerg can get back about \(bytes(total))."
     }
 
     private func notify(title: String, body: String) {
@@ -244,14 +244,7 @@ struct MenuBarContent: View {
     @ViewBuilder
     private var freeSpace: some View {
         if let volume = watcher.volume {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(bytes(volume.availableBytes)) free of \(bytes(volume.totalBytes))")
-                    .font(.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(watcher.isLow ? GroupReport.localWorkColor : Color.primary)
-                ProgressView(value: 1 - volume.availableShare)
-                    .tint(watcher.isLow ? GroupReport.localWorkColor : .accentColor)
-            }
+            DiskSpace(volume: volume, overview: model.report?.diskOverview, isLow: watcher.isLow)
         } else {
             Text("Reading free space…")
                 .foregroundStyle(.secondary)
@@ -260,10 +253,10 @@ struct MenuBarContent: View {
 
     private func reclaimable(_ summary: ReclaimableSummary) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Can free about \(bytes(summary.totalBytes))")
+            Text("You can get back about \(bytes(summary.totalBytes))")
                 .font(.headline)
                 .monospacedDigit()
-            line("Stale worktrees and stores", summary.staleBytes)
+            line("Stale worktrees", summary.staleBytes)
             line("Agent waste", summary.agentWasteBytes)
             line("Build output and caches", summary.buildOutputBytes)
         }

@@ -81,12 +81,12 @@ struct PlanBar: View {
     private func summary(itemCount: Int, deleteBytes: Int64, manual: [GroupReport]) -> some View {
         let items = "\(itemCount) \(itemCount == 1 ? "item" : "items")"
         let size = manual.isEmpty
-            ? "about \(bytes(deleteBytes))"
-            : "\(bytes(deleteBytes)) of \(bytes(report.freeableBytes(selection: model.selection)))"
+            ? "get back about \(bytes(deleteBytes))"
+            : "get back \(bytes(deleteBytes)) of \(bytes(report.freeableBytes(selection: model.selection)))"
         Text("\(items) · \(size)")
             .font(.headline)
             .monospacedDigit()
-            .help("du would count \(bytes(report.apparentBytes(selection: model.selection))). Files that share blocks with copies outside the selection free nothing.")
+            .help("Finder would show \(bytes(report.apparentBytes(selection: model.selection))). Files that share data with copies outside the selection get nothing back.")
         if !manual.isEmpty {
             Button {
                 showsManual = true

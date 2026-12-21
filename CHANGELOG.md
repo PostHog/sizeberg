@@ -2,7 +2,7 @@
 
 ## 0.1.11 (unreleased)
 
-- Correct numbers past 192 items. Shared data was tracked in a 256-bit set, so with more items, item 300 counted as item 236 and some items counted as "outside the scan". Items got each other's bytes, or none: on the test machine, with 518 items, "Really on disk" read 481 GB instead of 423 GB, and 24 worktrees claimed to free more than du reports. There is no item limit now, and folders next to repositories are no longer lumped into "Other folders".
+- Correct numbers past 192 items. Shared data was tracked in a 256-bit set, so with more items, item 300 counted as item 236 and some items counted as "outside the scan". Items got each other's bytes, or none: on the test machine, with 518 items, "Uses" read 481 GB instead of 423 GB, and 24 worktrees claimed to get back more than Finder shows. There is no item limit now, and folders next to repositories are no longer lumped into "Other folders".
 - Worktrees whose commits all stay on a branch or a remote now count as stale after 7 quiet days (was 21). Unpushed commits on a branch are no longer local work: `git worktree remove` keeps the branch, so `git worktree add <path> <branch>` brings the work back. Commits on a detached HEAD are on no branch and still hold a worktree back, and so do uncommitted changes. On the test machine this took the safe plan from 29 worktrees and 42 GB to 177 worktrees and 122 GB.
 - Clean Up checks for commits on no branch right before removing a worktree, in place of commits on no remote.
 
@@ -11,6 +11,8 @@
 - Apps and Homebrew are listed for their size only, never offered for deletion.
 
 - Auto cleanup, off by default: "Clean up safe leftovers every hour" in the menu bar deletes stale worktrees without local work, and agent scratch, temp leftovers and tool caches unchanged for 2 days, once an hour after a background scan. Each item is checked again right before it goes; a worktree with files git ignores that only it holds, like a `.env`, stays. From a row of idle sessions or temp folders it takes the folders that are ready and keeps the rest for a later run. Turning it off stops a run between items, and Clean Up waits while a run goes on. The menu shows what it freed in the last 24 hours, measured as free space, and why an item could not be deleted.
+
+- One set of words for sizes everywhere, the app, the menu bar and the command line: **free** (empty space, as Finder shows it), **get back** (what deleting returns), **uses** (space really taken), **Finder shows** (every copy counted in full) and **shared**. They replace "du says", "Really on disk", "Frees alone", "Frees if deleted" and "Can free". The menu bar and the sidebar show the same free space and the same disk bar; before, they differed by the space macOS can purge.
 
 ## 0.1.10
 

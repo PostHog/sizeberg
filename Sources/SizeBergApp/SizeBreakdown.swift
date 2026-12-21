@@ -12,9 +12,9 @@ struct SizeBreakdown: View {
         let shared = report.sharedWithOthersBytes(group.id)
         let countedAgain = max(0, group.apparentBytes - alone - shared)
         let parts = [
-            SizePart(title: "Frees alone", detail: "Only this item holds it.", bytes: alone, color: .accentColor),
-            SizePart(title: "Shared", detail: "Frees once every copy goes.", bytes: shared, color: TileBuilder.sharedColor),
-            SizePart(title: "Counted again by du", detail: "Same data, counted twice.", bytes: countedAgain, color: Color.secondary.opacity(0.35)),
+            SizePart(title: "Get back", detail: "Only this item holds it.", bytes: alone, color: .accentColor),
+            SizePart(title: "Shared", detail: "Comes back once every copy goes.", bytes: shared, color: TileBuilder.sharedColor),
+            SizePart(title: "Counted twice by Finder", detail: "The same data, counted again.", bytes: countedAgain, color: Color.secondary.opacity(0.35)),
         ].filter { $0.bytes > 0 }
         let total = max(parts.reduce(0) { $0 + $1.bytes }, 1)
 
@@ -23,10 +23,10 @@ struct SizeBreakdown: View {
                 Text(bytes(alone))
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
-                Text("frees alone")
+                Text("to get back")
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("du says \(bytes(group.apparentBytes))")
+                Text("Finder shows \(bytes(group.apparentBytes))")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()

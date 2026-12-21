@@ -119,7 +119,7 @@ struct GroupTable: View {
                 cleanupCell(row)
             }
             .width(min: 110, ideal: 140)
-            TableColumn("Frees if deleted", value: \.freesBytes) { row in
+            TableColumn("Get back", value: \.freesBytes) { row in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     deleteToggle(row)
                     Spacer(minLength: 0)
@@ -152,7 +152,7 @@ struct GroupTable: View {
                 .help("Build output and caches in this item. Select “Build output and caches” to delete them in every item.")
             }
             .width(min: 80, ideal: 100)
-            TableColumn("du says", value: \.duBytes) { row in
+            TableColumn("Finder shows", value: \.duBytes) { row in
                 Text(bytes(row.duBytes))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

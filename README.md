@@ -1,8 +1,8 @@
 # SizeBerg
 
-Shows what deleting worktrees, dependencies, build output and caches really frees on a Mac.
+Shows what deleting worktrees, dependencies, build output and caches really gets back on a Mac.
 
-On APFS, pnpm and uv install packages as copy-on-write clones. `du`, Finder and most cleaners count every clone at full size, so a worktree's `node_modules` looks like gigabytes but frees almost nothing. The real bytes sit in the shared stores, in build output, and in folders nobody uses any more. Like an iceberg, most of what you see is not what you get.
+On APFS, pnpm and uv install packages as copy-on-write clones. Finder, `du` and most cleaners count every clone at full size, so a worktree's `node_modules` looks like gigabytes but gets back almost nothing. The real bytes sit in the shared stores, in build output, and in folders nobody uses any more. Like an iceberg, most of what you see is not what you get.
 
 ## Install
 
@@ -78,8 +78,13 @@ Measured on an M-series MacBook with 18 million files in the scanned folders.
 - `getattrlistbulk` reads each directory with the clone id, the "may share blocks" flag and the clone reference count of every file. The reference count is the number of full clones of the file's data on the volume, the file included.
 - Files that share blocks are grouped into clone families by volume and clone id. A family whose reference count is higher than the members found has copies outside the scan, so its blocks never count as freeable.
 - Full clones share every block, so a complete family is all shared data. Only the last full clone of its data needs APFS's private size (blocks only this file holds), read by inode through `/.vol` and cached. Asking APFS for private size on every file would double the scan time.
-- **du says**: allocated blocks, hard links counted once. What `du -sh` prints.
-- **Frees alone**: private bytes, plus shared blocks whose every copy is inside the item.
+The app, the menu bar and the command line use the same five words:
+
+- **Free**: empty space, as Finder shows it, space macOS can purge included.
+- **Get back**: what deleting an item returns. Private bytes, plus shared blocks whose every copy is inside the item.
+- **Uses**: space really taken, each shared block counted once. The parts of the disk bar.
+- **Finder shows**: allocated blocks with every clone counted in full, hard links once. What Finder's Get Info and `du -sh` print.
+- **Shared**: data another item holds a copy of. It comes back only when every copy goes.
 - **Shared sets**: shared blocks are grouped by the exact set of items that hold a copy. A selection frees a set only when it contains all of them. So removing three worktrees plus `uv cache clean` is computed exactly, without double counting.
 - A hard link seen fewer times than its link count has a link outside the scan. A hard-linked file that is also a clone counts as shared with something outside. Neither counts as freeable.
 
