@@ -105,17 +105,9 @@ public enum CleanupRunner {
     /// `unattended` is auto cleanup, where nobody reads the confirmation: agent waste waits
     /// `AutoCleanup.quietTime`, and a worktree keeps files git ignores that the sheet would have named.
     static func reasonToSkip(_ step: CleanupStep, unattended: Bool = false) -> String? {
-        let minimumQuietTime = unattended ? AutoCleanup.quietTime : 0
-        // An agent waste item holds many folders. The first one can be gone while the rest still need their checks.
-        switch step.section {
-        case .scratchpads:
-            return ClaudeScratchpads(idleTime: max(ClaudeScratchpads.idleTime, minimumQuietTime)).reasonToSkip(step.folders)
-        case .tempLeftovers, .toolCaches, .cacheFolders:
-            return TempLeftovers(minimumQuietTime: minimumQuietTime).reasonToSkip(step.folders)
-        case .other:
-            return "Shown for its size only."
-        case nil:
-            break
+        if step.section != nil {
+            let reasons = folderReasonsToSkip(step, unattended: unattended)
+            return step.folders.lazy.compactMap { reasons[$0] }.first
         }
         guard FileManager.default.fileExists(atPath: step.path) else { return nil }
         switch step.kind {
@@ -128,6 +120,22 @@ public enum CleanupRunner {
             return folderReasonToSkip(step)
         default:
             return nil
+        }
+    }
+
+    /// Why each folder of an agent waste item stays. A folder missing from the result can go.
+    /// An item holds many folders; the first one can be gone while the rest still need their checks.
+    static func folderReasonsToSkip(_ step: CleanupStep, unattended: Bool) -> [String: String] {
+        let minimumQuietTime = unattended ? AutoCleanup.quietTime : 0
+        switch step.section {
+        case .scratchpads:
+            return ClaudeScratchpads(idleTime: max(ClaudeScratchpads.idleTime, minimumQuietTime)).reasonsToSkip(step.folders)
+        case .tempLeftovers, .toolCaches, .cacheFolders:
+            return TempLeftovers(minimumQuietTime: minimumQuietTime).reasonsToSkip(step.folders)
+        case .other:
+            return Dictionary(uniqueKeysWithValues: step.folders.map { ($0, "Shown for its size only.") })
+        case nil:
+            return [:]
         }
     }
 
@@ -286,6 +294,26 @@ public enum CleanupRunner {
 
     static let removeBatchSize = 1_000
 
+    /// A person picked the whole item, so one folder that changed keeps all of it. Auto cleanup takes the
+    /// folders that are ready and leaves the rest for a later run: a row of idle sessions or a temp prefix
+    /// gains a new folder most days, and would otherwise never go.
+    private static func runFolders(_ step: CleanupStep, unattended: Bool) -> CleanupOutcome {
+        let reasons = folderReasonsToSkip(step, unattended: unattended)
+        let existing = step.folders.filter { FileManager.default.fileExists(atPath: $0) }
+        let firstReason = existing.lazy.compactMap { reasons[$0] }.first
+        if !unattended, let firstReason {
+            return .skipped(firstReason)
+        }
+        let ready = existing.filter { reasons[$0] == nil }
+        if ready.isEmpty, let firstReason {
+            return .skipped(firstReason)
+        }
+        // Thousands of temp folders in one shell command would pass the argument size limit, so they go in batches.
+        let outcome = remove(ready)
+        guard outcome == .done, let firstReason else { return outcome }
+        return .partlyDone("Kept \(existing.count - ready.count) of \(existing.count) folders. \(firstReason)")
+    }
+
     private static func runTrim(_ step: CleanupStep) -> CleanupOutcome {
         let folders = foldersSafeToTrim(step)
         guard !folders.isEmpty else {
@@ -301,15 +329,14 @@ public enum CleanupRunner {
         if step.isTrim {
             return runTrim(step)
         }
+        if step.section != nil {
+            return runFolders(step, unattended: unattended)
+        }
         if let reason = reasonToSkip(step, unattended: unattended) {
             return .skipped(reason)
         }
         if step.kind == .worktree, let git = Shell.find("git") {
             removeUntrackedLinks(in: step.path, git: git)
-        }
-        // Thousands of temp folders in one shell command would pass the argument size limit, so they go in batches.
-        if step.section != nil {
-            return remove(step.folders.filter { FileManager.default.fileExists(atPath: $0) })
         }
         return runCommand(step)
     }

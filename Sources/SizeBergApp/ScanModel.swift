@@ -396,27 +396,33 @@ final class ScanModel {
 
     /// Deletes what auto cleanup may in the current report, and logs it. Each step is checked again,
     /// unattended, right before it runs. `isWanted` is asked before every step, so turning auto cleanup
-    /// off stops a run. Nil when nothing was deleted.
+    /// off stops a run. Nil when nothing was deleted and nothing failed.
     func runAutoCleanup(while isWanted: () -> Bool) async -> AutoCleanup.Run? {
         guard let report, !isBusy, cleanup == nil else { return nil }
         let steps = AutoCleanup.steps(in: report)
         guard !steps.isEmpty else { return nil }
         isAutoCleaning = true
+        let freeBefore = await Task.detached(priority: .background) { CleanupRunner.freeBytes() }.value
         var ran: [CleanupStep] = []
+        var failures: [AutoCleanup.Run.Failure] = []
         for step in steps {
             guard isWanted() else { break }
             let outcome = await Task.detached(priority: .background) {
                 CleanupRunner.run(step, unattended: true)
             }.value
+            if case let .failed(reason) = outcome {
+                failures.append(.init(name: step.name, reason: reason))
+            }
             guard outcome.ran else { continue }
             ran.append(step)
             selection.subtract(step.groupIDs)
             deletedIDs.formUnion(step.groupIDs)
         }
+        let freeAfter = await Task.detached(priority: .background) { CleanupRunner.freeBytes() }.value
         isAutoCleaning = false
-        guard !ran.isEmpty else { return nil }
+        guard !ran.isEmpty || !failures.isEmpty else { return nil }
         let items = ran.flatMap(\.groupIDs).compactMap { report.group($0) }.map { AutoCleanup.Run.Item(name: $0.name, path: $0.path) }
-        let run = AutoCleanup.Run(date: Date(), bytes: Self.expectedBytes(of: ran, in: report), items: items)
+        let run = AutoCleanup.Run(date: Date(), bytes: max(0, freeAfter - freeBefore), items: items, failures: failures)
         AutoCleanup.record(run)
         return run
     }

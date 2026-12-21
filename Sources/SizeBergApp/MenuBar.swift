@@ -274,6 +274,7 @@ struct MenuBarContent: View {
         let recent = AutoCleanup.runs(in: watcher.autoCleanupLog, within: 24 * 60 * 60)
         let freed = recent.reduce(0) { $0 + $1.bytes }
         let names = recent.flatMap(\.items).map(\.name)
+        let failures = recent.flatMap(\.failures)
         return VStack(alignment: .leading, spacing: 4) {
             Toggle("Clean up safe leftovers every hour", isOn: $watcher.autoCleanup)
             // The scope is what makes it safe, so it is always in sight, not in a tooltip.
@@ -282,7 +283,7 @@ struct MenuBarContent: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if watcher.autoCleanup || !recent.isEmpty {
-                Text(recent.isEmpty ? "Nothing deleted in the last 24 hours" : "Freed about \(bytes(freed)) in the last 24 hours")
+                Text(names.isEmpty ? "Nothing deleted in the last 24 hours" : "Freed about \(bytes(freed)) in the last 24 hours")
                     .font(.callout)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -292,6 +293,14 @@ struct MenuBarContent: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
                     .lineLimit(2)
+            }
+            // Newest first, so the reason shown is the latest one.
+            if let latest = failures.first {
+                Text("Could not delete \(failures.count == 1 ? latest.name : "\(failures.count) items"): \(latest.reason)")
+                    .font(.caption)
+                    .foregroundStyle(GroupReport.localWorkColor)
+                    .lineLimit(3)
+                    .help(failures.map { "\($0.name): \($0.reason)" }.joined(separator: "\n"))
             }
         }
     }

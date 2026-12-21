@@ -13,7 +13,7 @@ public enum AutoCleanup {
     /// Runs older than this leave the log.
     static let keepTime: TimeInterval = 30 * 24 * 60 * 60
 
-    /// One auto cleanup that deleted something.
+    /// One auto cleanup that deleted something or failed to.
     public struct Run: Codable, Sendable, Equatable {
         public struct Item: Codable, Sendable, Equatable {
             public var name: String
@@ -25,15 +25,29 @@ public enum AutoCleanup {
             }
         }
 
+        /// An item whose delete went wrong, like a permission error. Items kept on purpose are not failures.
+        public struct Failure: Codable, Sendable, Equatable {
+            public var name: String
+            public var reason: String
+
+            public init(name: String, reason: String) {
+                self.name = name
+                self.reason = reason
+            }
+        }
+
         public var date: Date
-        /// What the report said the deleted items free together.
+        /// Free space after the run minus before it. Auto cleanup may delete only part of an item, so the
+        /// report's estimate would overstate it.
         public var bytes: Int64
         public var items: [Item]
+        public var failures: [Failure]
 
-        public init(date: Date, bytes: Int64, items: [Item]) {
+        public init(date: Date, bytes: Int64, items: [Item], failures: [Failure] = []) {
             self.date = date
             self.bytes = bytes
             self.items = items
+            self.failures = failures
         }
     }
 

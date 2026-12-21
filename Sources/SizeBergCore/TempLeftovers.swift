@@ -133,26 +133,39 @@ struct TempLeftovers {
 
     /// Checks the folders again right before they are deleted: the scan may be hours old.
     func reasonToSkip(_ folders: [String]) -> String? {
+        let reasons = reasonsToSkip(folders)
+        return folders.lazy.compactMap { reasons[$0] }.first
+    }
+
+    /// Why each folder stays, with one look at the process table for all of them. A folder missing from
+    /// the result can go; one that is gone already is left out.
+    func reasonsToSkip(_ folders: [String]) -> [String: String] {
         let existing = folders.filter { FileManager.default.fileExists(atPath: $0) }
         let inUse = AgentActivity.pathsInUse(under: existing)
+        var reasons: [String: String] = [:]
         for folder in existing {
-            let name = (folder as NSString).lastPathComponent
-            guard roots.contains((folder as NSString).deletingLastPathComponent), Self.isOwnFolder(folder) else {
-                return "\(name) is not a temp or cache folder of yours."
-            }
-            if let holder = Self.holder(of: folder, in: inUse) {
-                return "A running process uses \(name) (\(holder))."
-            }
-            let quietTime = quietTime(for: folder)
-            if !isQuiet(folder, for: quietTime) {
-                return "\(name) changed since the scan."
-            }
-            if let reason = activityDeepInside(folder, quietTime: quietTime) {
-                return "\(name) \(reason)."
-            }
-            if holdsGitData(folder) {
-                return "\(name) holds a git repository now."
-            }
+            reasons[folder] = reasonToSkip(folder, inUse: inUse)
+        }
+        return reasons
+    }
+
+    private func reasonToSkip(_ folder: String, inUse: [AgentActivity.ProcessFolder]) -> String? {
+        let name = (folder as NSString).lastPathComponent
+        guard roots.contains((folder as NSString).deletingLastPathComponent), Self.isOwnFolder(folder) else {
+            return "\(name) is not a temp or cache folder of yours."
+        }
+        if let holder = Self.holder(of: folder, in: inUse) {
+            return "A running process uses \(name) (\(holder))."
+        }
+        let quietTime = quietTime(for: folder)
+        if !isQuiet(folder, for: quietTime) {
+            return "\(name) changed since the scan."
+        }
+        if let reason = activityDeepInside(folder, quietTime: quietTime) {
+            return "\(name) \(reason)."
+        }
+        if holdsGitData(folder) {
+            return "\(name) holds a git repository now."
         }
         return nil
     }

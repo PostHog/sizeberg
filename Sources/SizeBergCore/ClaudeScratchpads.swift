@@ -74,24 +74,37 @@ struct ClaudeScratchpads {
 
     /// Checks the folders again right before they are deleted: the scan may be days old.
     func reasonToSkip(_ folders: [String]) -> String? {
+        let reasons = reasonsToSkip(folders)
+        return folders.lazy.compactMap { reasons[$0] }.first
+    }
+
+    /// Why each folder stays, with one look at the process table for all of them. A folder missing from
+    /// the result can go; one that is gone already is left out.
+    func reasonsToSkip(_ folders: [String]) -> [String: String] {
         let existing = folders.filter { FileManager.default.fileExists(atPath: $0) }
         let inUse = AgentActivity.pathsInUse(under: existing)
+        var reasons: [String: String] = [:]
         for folder in existing {
-            let name = (folder as NSString).lastPathComponent
-            let project = (folder as NSString).deletingLastPathComponent
-            guard (project as NSString).deletingLastPathComponent == root,
-                  Self.isOwnFolder(root, privateToOwner: true), Self.isOwnFolder(project), Self.isOwnFolder(folder) else {
-                return "\(name) is not a scratch folder of yours."
-            }
-            if !isIdle(folder) {
-                return "Session \(name) was active again since the scan."
-            }
-            if holdsGitData(folder) {
-                return "Session \(name) holds a git repository now."
-            }
-            if let holder = TempLeftovers.holder(of: folder, in: inUse) {
-                return "A running process uses session \(name) (\(holder))."
-            }
+            reasons[folder] = reasonToSkip(folder, inUse: inUse)
+        }
+        return reasons
+    }
+
+    private func reasonToSkip(_ folder: String, inUse: [AgentActivity.ProcessFolder]) -> String? {
+        let name = (folder as NSString).lastPathComponent
+        let project = (folder as NSString).deletingLastPathComponent
+        guard (project as NSString).deletingLastPathComponent == root,
+              Self.isOwnFolder(root, privateToOwner: true), Self.isOwnFolder(project), Self.isOwnFolder(folder) else {
+            return "\(name) is not a scratch folder of yours."
+        }
+        if !isIdle(folder) {
+            return "Session \(name) was active again since the scan."
+        }
+        if holdsGitData(folder) {
+            return "Session \(name) holds a git repository now."
+        }
+        if let holder = TempLeftovers.holder(of: folder, in: inUse) {
+            return "A running process uses session \(name) (\(holder))."
         }
         return nil
     }

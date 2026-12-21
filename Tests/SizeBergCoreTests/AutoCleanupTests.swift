@@ -81,6 +81,30 @@ struct AutoCleanupTests {
         #expect(CleanupRunner.reasonToSkip(step, unattended: true) == "Holds files git ignores that would be lost, like .env.")
     }
 
+    /// A row of temp leftovers gains a new folder most days. Waiting for every folder to be 2 days old
+    /// would keep the row forever, so an unattended run takes the ready folders and keeps the rest.
+    /// A person picked the whole row, so a manual run still keeps all of it.
+    @Test func unattendedRunTakesReadyFoldersOnly() throws {
+        let temp = realPath(NSTemporaryDirectory())
+        let old = temp + "/tmpsb\(UUID().uuidString.prefix(8).lowercased())", young = temp + "/tmpsb\(UUID().uuidString.prefix(8).lowercased())"
+        defer { [old, young].forEach { try? FileManager.default.removeItem(atPath: $0) } }
+        for folder in [old, young] {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        }
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-3 * 86_400)], ofItemAtPath: old)
+        let step = CleanupStep(groupIDs: [0], name: "tmp*", kind: .cache, path: old, command: "rm -rf", expectedBytes: 0,
+                               folders: [old, young], section: .tempLeftovers)
+
+        #expect(CleanupRunner.run(step) == .skipped("\((young as NSString).lastPathComponent) changed since the scan."))
+        #expect(FileManager.default.fileExists(atPath: old))
+
+        let outcome = CleanupRunner.run(step, unattended: true)
+
+        #expect(outcome == .partlyDone("Kept 1 of 2 folders. \((young as NSString).lastPathComponent) changed since the scan."))
+        #expect(!FileManager.default.fileExists(atPath: old))
+        #expect(FileManager.default.fileExists(atPath: young))
+    }
+
     @Test func logKeepsAMonthAndSumsTheLastDay() {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("sizeberg-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
