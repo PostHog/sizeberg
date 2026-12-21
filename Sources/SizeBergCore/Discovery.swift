@@ -19,6 +19,7 @@ struct GroupSpec {
     var holdsGitData: Bool?
 
     var isWalked: Bool { fixedBytes == nil && kind != .system }
+    var path: String { paths.first ?? "" }
     /// A folder in ~/.cache may be a clone or a worktree with the only copy of its work.
     var findsGitMarkers: Bool { section == .cacheFolders }
 }
@@ -60,7 +61,13 @@ struct Discovery {
         // Repositories and worktrees in a temp folder are items of their own, with checks for local work.
         let agentWaste = agentWasteSpecs(keeping: worktrees, claimed: caches.flatMap(\.paths) + Array(claimed))
         specs += projects
-        specs += caches + agentWaste + installedSpecs() + systemSpecs()
+        specs += caches + agentWaste
+        // With --root ~, ~/Applications is a folder item already; walking it twice would count it twice.
+        let scanned = specs.flatMap(\.paths)
+        specs += installedSpecs().filter { spec in
+            !scanned.contains { spec.path == $0 || spec.path.hasPrefix($0 + "/") }
+        }
+        specs += systemSpecs()
         return specs
     }
 

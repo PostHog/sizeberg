@@ -40,6 +40,11 @@ public enum GroupKind: String, Codable, Sendable {
     public var isSizeOnly: Bool {
         self == .system || self == .installed
     }
+
+    /// Items that stay while their build output and caches go. Elsewhere such folders are never trimmed.
+    public var canTrim: Bool {
+        self == .mainCheckout || self == .worktree || self == .project
+    }
 }
 
 /// What coding agents leave outside checkouts and worktrees. The list shows each section as one row

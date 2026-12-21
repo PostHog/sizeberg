@@ -305,7 +305,7 @@ extension GitInfo {
 extension GroupReport {
     /// Build output and caches in an item that can stay: a checkout, a worktree or a folder.
     public var trimmableBuckets: [BucketReport] {
-        guard [.mainCheckout, .worktree, .project].contains(kind), git?.status != .missing else { return [] }
+        guard kind.canTrim, git?.status != .missing else { return [] }
         return buckets.filter { $0.kind.isTrimmable && !($0.folders ?? []).isEmpty }
     }
 

@@ -589,7 +589,8 @@ private struct ReportBuilder {
     private func buildFolders() -> [Int: [BucketKind: [BuildFolder]]] {
         var byGroup: [Int: [BucketKind: [BuildFolder]]] = [:]
         for (index, scan) in scans.enumerated() {
-            guard let scan, !scan.trimFolders.isEmpty else { continue }
+            // Sizing trim folders reads below them on every rescan; only items that can be trimmed need it.
+            guard let scan, !scan.trimFolders.isEmpty, specs[index].kind.canTrim else { continue }
             let recorded = scan.trimFolders.map { folder in
                 TrimFolder(path: folder.path, kind: folder.kind, bytes: scan.trimFolderBytes[folder.path] ?? 0)
             }
