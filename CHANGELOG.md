@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11 (unreleased)
+
+- Correct numbers past 192 items. Shared data was tracked in a 256-bit set, so with more items, item 300 counted as item 236 and some items counted as "outside the scan". Items got each other's bytes, or none: on the test machine, with 518 items, "Really on disk" read 481 GB instead of 423 GB, and 24 worktrees claimed to free more than du reports. There is no item limit now, and folders next to repositories are no longer lumped into "Other folders".
+
 ## 0.1.10
 
 - The menu bar reads free space off the main thread. On a busy disk the reading can take a moment, and the menu and window froze for that long, at start and every 5 minutes.

@@ -656,7 +656,7 @@ private struct ReportBuilder {
                 buckets: buckets,
                 apparentBytes: buckets.reduce(0) { $0 + $1.apparentBytes },
                 privateBytes: privateBytes,
-                freeableAloneBytes: privateBytes + (totals.sets[GroupSet(index)]?.bytes ?? 0),
+                freeableAloneBytes: privateBytes + (totals.sets[GroupSet([index])]?.bytes ?? 0),
                 selectable: spec.kind != .mainCheckout && !((spec.kind == .project || spec.section != nil) && spec.cleanupCommand == nil),
                 cleanupCommand: spec.cleanupCommand,
                 note: spec.note,
@@ -677,7 +677,7 @@ private struct ReportBuilder {
             .filter { $0.key.count > 1 }
             .map { set, value in
                 SharedSet(
-                    groupIDs: set.members.map { $0 == GroupSet.outsideIndex ? Report.outsideGroupID : $0 },
+                    groupIDs: set.groups + (set.outside ? [Report.outsideGroupID] : []),
                     bytes: value.bytes,
                     familyCount: value.families
                 )
