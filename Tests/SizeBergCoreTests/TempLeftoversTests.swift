@@ -64,6 +64,31 @@ struct TempLeftoversTests {
         #expect(found.other[realCache] == nil)
     }
 
+    /// Agents put run output and clones in ~/.cache without a cache marker. A tool may use its folder
+    /// there only once a week, so such a folder waits 7 days, not the 6 hours of a temp folder.
+    @Test func cacheFoldersWaitAWeek() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("sizeberg-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let temp = base + "/tmp", cache = base + "/cache"
+        for folder in [temp, "\(cache)/run-output", "\(cache)/lint-target/debug"] {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        }
+        FileManager.default.createFile(atPath: "\(cache)/lint-target/CACHEDIR.TAG", contents: Data())
+        let realCache = realPath(cache)
+
+        let dayLater = Date().addingTimeInterval(24 * 60 * 60)
+        let early = TempLeftovers(tempRoots: [temp], cacheRoot: cache, now: dayLater).find(claimed: [], inUse: [])
+        #expect(early.cacheFolders == [.init(path: "\(realCache)/run-output", holder: nil, isQuiet: false)])
+        #expect(early.toolCaches.map(\.isQuiet) == [true])
+        #expect(TempLeftovers(tempRoots: [temp], cacheRoot: cache, now: dayLater).reasonToSkip(["\(realCache)/run-output"])
+            == "run-output changed since the scan.")
+
+        let weekLater = Date().addingTimeInterval(TempLeftovers.cacheFolderQuietTime + 60)
+        let late = TempLeftovers(tempRoots: [temp], cacheRoot: cache, now: weekLater).find(claimed: [], inUse: [])
+        #expect(late.cacheFolders.map(\.canDelete) == [true])
+        #expect(TempLeftovers(tempRoots: [temp], cacheRoot: cache, now: weekLater).reasonToSkip(["\(realCache)/run-output"]) == nil)
+    }
+
     /// TMPDIR=/tmp would scan every folder twice: two items with the same folders, and bytes counted twice.
     @Test func aRootInsideAnotherIsScannedOnce() {
         let roots = TempLeftovers(tempRoots: ["/private/tmp", "/tmp", "/private/tmp/claude-1/session"], cacheRoot: "/nonexistent").tempRoots

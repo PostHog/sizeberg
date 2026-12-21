@@ -56,7 +56,7 @@ struct SidebarView: View {
     }
 }
 
-/// Free space, and what du claims against what is really on disk.
+/// Where the whole disk goes, free space, and what du claims against what is really on disk.
 struct DiskSummary: View {
     let report: Report
 
@@ -65,9 +65,13 @@ struct DiskSummary: View {
         let used = max(0, total - report.volume.freeBytes)
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                ProgressView(value: Double(used), total: Double(max(total, 1)))
-                    .progressViewStyle(.linear)
-                    .accessibilityLabel("Disk used")
+                if let overview = report.diskOverview {
+                    DiskOverviewBar(overview: overview)
+                } else {
+                    ProgressView(value: Double(used), total: Double(max(total, 1)))
+                        .progressViewStyle(.linear)
+                        .accessibilityLabel("Disk used")
+                }
                 Text("\(bytes(report.volume.freeBytes)) free of \(bytes(total))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -114,5 +118,45 @@ struct DiskSummary: View {
             parts.append("\(report.errorCount.formatted()) unreadable")
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// The disk in parts: macOS and other volumes, apps, what the scan measures, the rest of the home
+/// volume, and free space. Every part comes from the scan or the volume sizes, so it costs no extra read.
+struct DiskOverviewBar: View {
+    let overview: DiskOverview
+
+    private var parts: [SizePart] {
+        [
+            SizePart(title: "Scanned", detail: "Checkouts, caches and agent waste SizeBerg measures.", bytes: overview.scannedBytes, color: .accentColor),
+            SizePart(title: "Apps", detail: "Applications and Homebrew.", bytes: overview.installedBytes, color: TileBuilder.installedColor),
+            SizePart(title: "Not scanned", detail: "The rest of your volume: ~/Library, media and folders the scan does not walk.",
+                     bytes: overview.notScannedBytes, color: .orange),
+            SizePart(title: "macOS", detail: "macOS and the other volumes it keeps, like VM and Preboot.", bytes: overview.otherVolumesBytes, color: .gray),
+        ]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PartsBar(parts: parts, total: overview.totalBytes)
+                .frame(height: 8)
+            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 2) {
+                ForEach(parts) { part in
+                    GridRow(alignment: .firstTextBaseline) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(part.color)
+                            .frame(width: 8, height: 8)
+                        Text(part.title)
+                            .foregroundStyle(.secondary)
+                        Text(bytes(part.bytes))
+                            .monospacedDigit()
+                            .gridColumnAlignment(.trailing)
+                    }
+                    .help(part.detail)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .font(.caption)
+        }
     }
 }

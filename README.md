@@ -44,7 +44,10 @@ SizeBerg also lives in the menu bar: it keeps running after the window closes, w
 - Wherever you keep your code: SizeBerg walks your home folder for the first folders that hold git repositories, like `~/workspace` or `~/Documents/GitHub`, and scans each of them whole. A repository right in your home folder, like `~/dotfiles`, is an item of its own. It skips `~/Library`, hidden folders, media folders and dependency trees. `--root` scans given folders instead. If your repositories are in Documents, Desktop or Downloads, macOS asks once whether SizeBerg may read that folder.
 - Git repos and all their worktrees, also ones outside those folders, get branch, last use, merged and remote-gone state, squash merges, uncommitted changes and unpushed commits.
 - Developer caches: pnpm stores (each layout version), uv, npm, Yarn, sccache, Playwright, Cargo, Go, pip, Homebrew and more, plus the scratch folders of Claude Code sessions idle for 3 days.
+- Folders in `~/.cache` without a cache marker, one item each: run output, clones and virtualenvs that agents put there. One unchanged for 7 days, with no process using it, can go; one that holds a git repository stays, to check by hand.
 - Container disks (OrbStack, Docker Desktop) and the Nix store volume, as single numbers.
+- Apps and Homebrew (`/Applications`, `~/Applications`, `/opt/homebrew`), for their size only.
+- The whole disk, in the sidebar: what the scan measures, apps, the rest of your volume it does not walk, and macOS with its other volumes. The parts come from the scan and the volume sizes, so they cost no extra reading. A "not scanned" part that grows points at a folder the scan does not know.
 
 Inside each folder, files land in buckets: dependencies (`node_modules`, venvs), build output (`target`, `dist`, `.mypy_cache`, ...), caches, git data, and the rest.
 

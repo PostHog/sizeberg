@@ -431,7 +431,8 @@ public final class Scanner {
         return VolumeInfo(
             totalBytes: Int64(info.f_blocks) * blockSize,
             freeBytes: Int64(info.f_bavail) * blockSize,
-            availableForImportantUsageBytes: values?.volumeAvailableCapacityForImportantUsage
+            availableForImportantUsageBytes: values?.volumeAvailableCapacityForImportantUsage,
+            homeVolumeUsedBytes: Discovery.volumeSpaceUsed(path)
         )
     }
 
@@ -647,7 +648,7 @@ private struct ReportBuilder {
                 buckets.append(report)
             }
             let privateBytes = buckets.reduce(0) { $0 + $1.privateBytes }
-            groups.append(GroupReport(
+            var group = GroupReport(
                 id: index,
                 kind: spec.kind,
                 name: spec.name,
@@ -657,13 +658,22 @@ private struct ReportBuilder {
                 apparentBytes: buckets.reduce(0) { $0 + $1.apparentBytes },
                 privateBytes: privateBytes,
                 freeableAloneBytes: privateBytes + (totals.sets[GroupSet([index])]?.bytes ?? 0),
-                selectable: spec.kind != .mainCheckout && !((spec.kind == .project || spec.section != nil) && spec.cleanupCommand == nil),
+                selectable: spec.kind != .mainCheckout && !spec.kind.isSizeOnly
+                    && !((spec.kind == .project || spec.section != nil) && spec.cleanupCommand == nil),
                 cleanupCommand: spec.cleanupCommand,
                 note: spec.note,
                 section: spec.section,
                 inUse: spec.inUse,
                 holdsGitData: spec.holdsGitData
-            ))
+            )
+            // A folder in ~/.cache may be a clone with the only copy of its commits. Only the walk finds its git data.
+            if spec.section == .cacheFolders, buckets.contains(where: { $0.kind == .git && $0.apparentBytes > 0 }) {
+                group.selectable = false
+                group.cleanupCommand = nil
+                group.holdsGitData = true
+                group.note = "Holds a git repository, which may have the only copy of its commits. Check it by hand."
+            }
+            groups.append(group)
         }
 
         // One pass over the agents' transcripts and the process table for every checkout.
@@ -710,7 +720,8 @@ private struct ReportBuilder {
             freeableAloneBytes: 0,
             selectable: spec.kind == .worktree,
             cleanupCommand: spec.cleanupCommand,
-            note: [spec.note, spec.showsDockerUsage ? dockerUsage : nil].compactMap { $0 }.joined(separator: "\n").nilIfEmpty
+            note: [spec.note, spec.showsDockerUsage ? dockerUsage : nil].compactMap { $0 }.joined(separator: "\n").nilIfEmpty,
+            isOnSeparateVolume: spec.isOnSeparateVolume ? true : nil
         )
     }
 }

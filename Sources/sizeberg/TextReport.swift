@@ -13,6 +13,9 @@ struct TextReport {
             lines.append("Walked \(walked) changed folders, reused \(reused) unchanged ones from the last scan.")
         }
         lines.append("Disk: \(bytes(report.volume.freeBytes)) free of \(bytes(report.volume.totalBytes))")
+        if let overview = report.diskOverview {
+            lines.append("  scanned \(bytes(overview.scannedBytes)) · apps \(bytes(overview.installedBytes)) · not scanned \(bytes(overview.notScannedBytes)) · macOS and other volumes \(bytes(overview.otherVolumesBytes))")
+        }
         if report.localSnapshots.isEmpty {
             lines.append("No local Time Machine snapshots.")
         } else {

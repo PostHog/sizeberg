@@ -88,22 +88,26 @@ enum TileBuilder {
     static let sharedColor = Color(red: 0.55, green: 0.40, blue: 0.85)
     static let outsideColor = Color(red: 0.45, green: 0.45, blue: 0.50)
     static let systemColor = Color(red: 0.35, green: 0.40, blue: 0.75)
+    static let installedColor = Color(red: 0.30, green: 0.55, blue: 0.55)
 
     /// Tiles add up to what is really on disk: each group sized by what it frees alone,
     /// plus one tile for shared copies that only go together.
     static func tiles(for report: Report) -> [Tile] {
         var tiles: [Tile] = []
         for group in report.groups {
-            if group.kind == .system {
-                guard group.apparentBytes > 0 else { continue }
+            // Container disks and apps are shown whole: nothing in them is offered for deletion.
+            if group.kind.isSizeOnly {
+                let bytes = group.kind == .system ? group.apparentBytes : group.freeableAloneBytes
+                let color = group.kind == .system ? systemColor : installedColor
+                guard bytes > 0 else { continue }
                 tiles.append(Tile(
                     id: "group-\(group.id)",
                     title: group.name,
                     detail: group.note ?? "",
-                    bytes: group.apparentBytes,
+                    bytes: bytes,
                     groupID: group.id,
-                    frameColor: systemColor,
-                    parts: [TilePart(title: group.name, bytes: group.apparentBytes, color: systemColor)]
+                    frameColor: color,
+                    parts: [TilePart(title: group.name, bytes: bytes, color: color)]
                 ))
                 continue
             }

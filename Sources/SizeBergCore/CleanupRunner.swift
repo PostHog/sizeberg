@@ -104,7 +104,7 @@ public enum CleanupRunner {
         switch step.section {
         case .scratchpads:
             return ClaudeScratchpads().reasonToSkip(step.folders)
-        case .tempLeftovers, .toolCaches:
+        case .tempLeftovers, .toolCaches, .cacheFolders:
             return TempLeftovers().reasonToSkip(step.folders)
         case .other:
             return "Shown for its size only."

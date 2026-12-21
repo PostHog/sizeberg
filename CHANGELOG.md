@@ -6,6 +6,10 @@
 - Worktrees whose commits all stay on a branch or a remote now count as stale after 7 quiet days (was 21). Unpushed commits on a branch are no longer local work: `git worktree remove` keeps the branch, so `git worktree add <path> <branch>` brings the work back. Commits on a detached HEAD are on no branch and still hold a worktree back, and so do uncommitted changes. On the test machine this took the safe plan from 29 worktrees and 42 GB to 177 worktrees and 122 GB.
 - Clean Up checks for commits on no branch right before removing a worktree, in place of commits on no remote.
 
+- The sidebar shows the whole disk: what the scan measures, apps and Homebrew, the rest of your volume, and macOS with its other volumes. The text report prints the same line. On the test machine 164 GB of the volume is outside the scan, so a "not scanned" part that grows now shows up.
+- New "Folders in ~/.cache" section under Agent waste: folders there without a cache marker, one item each. Agents had moved run output and clones from /tmp to ~/.cache, where SizeBerg did not look: 113 folders and about 97 GB on the test machine. A folder can go after 7 days without changes and with no process using it; one that holds a git repository stays.
+- Apps and Homebrew are listed for their size only, never offered for deletion.
+
 ## 0.1.10
 
 - The menu bar reads free space off the main thread. On a busy disk the reading can take a moment, and the menu and window froze for that long, at start and every 5 minutes.

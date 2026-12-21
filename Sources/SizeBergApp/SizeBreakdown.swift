@@ -4,15 +4,6 @@ import SwiftUI
 /// Splits what du counts for one item into what deleting it alone frees, what it shares with
 /// other items, and copies du counts more than once.
 struct SizeBreakdown: View {
-    private struct Part: Identifiable {
-        var title: String
-        var detail: String
-        var bytes: Int64
-        var color: Color
-
-        var id: String { title }
-    }
-
     let report: Report
     let group: GroupReport
 
@@ -21,9 +12,9 @@ struct SizeBreakdown: View {
         let shared = report.sharedWithOthersBytes(group.id)
         let countedAgain = max(0, group.apparentBytes - alone - shared)
         let parts = [
-            Part(title: "Frees alone", detail: "Only this item holds it.", bytes: alone, color: .accentColor),
-            Part(title: "Shared", detail: "Frees once every copy goes.", bytes: shared, color: TileBuilder.sharedColor),
-            Part(title: "Counted again by du", detail: "Same data, counted twice.", bytes: countedAgain, color: Color.secondary.opacity(0.35)),
+            SizePart(title: "Frees alone", detail: "Only this item holds it.", bytes: alone, color: .accentColor),
+            SizePart(title: "Shared", detail: "Frees once every copy goes.", bytes: shared, color: TileBuilder.sharedColor),
+            SizePart(title: "Counted again by du", detail: "Same data, counted twice.", bytes: countedAgain, color: Color.secondary.opacity(0.35)),
         ].filter { $0.bytes > 0 }
         let total = max(parts.reduce(0) { $0 + $1.bytes }, 1)
 
@@ -40,18 +31,8 @@ struct SizeBreakdown: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            GeometryReader { geometry in
-                HStack(spacing: 1) {
-                    ForEach(parts) { part in
-                        Rectangle()
-                            .fill(part.color)
-                            .frame(width: max(2, (geometry.size.width - CGFloat(parts.count - 1)) * CGFloat(part.bytes) / CGFloat(total)))
-                    }
-                }
-            }
-            .frame(height: 10)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
-            .accessibilityHidden(true)
+            PartsBar(parts: parts, total: total)
+                .frame(height: 10)
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
                 ForEach(parts) { part in
                     GridRow(alignment: .firstTextBaseline) {
@@ -69,5 +50,39 @@ struct SizeBreakdown: View {
             }
             .font(.callout)
         }
+    }
+}
+
+/// One colored part of a size bar.
+struct SizePart: Identifiable {
+    var title: String
+    var detail: String
+    var bytes: Int64
+    var color: Color
+
+    var id: String { title }
+}
+
+/// A bar split into parts by size. Parts that add up to less than `total` leave the rest empty.
+struct PartsBar: View {
+    let parts: [SizePart]
+    let total: Int64
+
+    var body: some View {
+        let shown = parts.filter { $0.bytes > 0 }
+        GeometryReader { geometry in
+            HStack(spacing: 1) {
+                ForEach(shown) { part in
+                    Rectangle()
+                        .fill(part.color)
+                        .frame(width: max(2, (geometry.size.width - CGFloat(shown.count - 1)) * CGFloat(part.bytes) / CGFloat(max(total, 1))))
+                        .help("\(part.title): \(bytes(part.bytes)). \(part.detail)")
+                }
+                Spacer(minLength: 0)
+            }
+            .background(Color.secondary.opacity(0.15))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .accessibilityHidden(true)
     }
 }

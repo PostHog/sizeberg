@@ -88,6 +88,24 @@ extension Report {
         walkedGroups.reduce(0) { $0 + $1.apparentBytes }
     }
 
+    /// Where the whole disk goes, from the volume sizes and the scan: nothing beyond the scan is read.
+    /// Nil for reports from before the home volume's own size was recorded.
+    public var diskOverview: DiskOverview? {
+        guard let homeUsed = volume.homeVolumeUsedBytes else { return nil }
+        let installed = groups.filter { $0.kind == .installed }.reduce(0) { $0 + $1.freeableAloneBytes }
+        let containersOnHome = groups.filter { $0.kind == .system && $0.isOnSeparateVolume != true }.reduce(0) { $0 + $1.apparentBytes }
+        let scanned = trueTotalBytes - installed + containersOnHome
+        let containerUsed = max(0, volume.totalBytes - volume.freeBytes)
+        return DiskOverview(
+            totalBytes: volume.totalBytes,
+            freeBytes: volume.freeBytes,
+            otherVolumesBytes: max(0, containerUsed - homeUsed),
+            installedBytes: installed,
+            scannedBytes: scanned,
+            notScannedBytes: max(0, homeUsed - installed - scanned)
+        )
+    }
+
     /// Bytes the scanned folders really occupy, each shared block counted once.
     public var trueTotalBytes: Int64 {
         walkedGroups.reduce(0) { $0 + $1.freeableAloneBytes } + sharedSets.reduce(0) { $0 + $1.bytes }
@@ -179,7 +197,7 @@ extension Report {
             switch group.kind {
             case .worktree, .mainCheckout: worktrees += 1
             case .project: folders += 1
-            case .cache, .system, .buildOutput: names.append(group.name)
+            case .cache, .system, .buildOutput, .installed: names.append(group.name)
             }
         }
         if worktrees == 1, let only = set.groupIDs.compactMap({ group($0) }).first(where: { $0.kind == .worktree || $0.kind == .mainCheckout }) {
@@ -243,6 +261,21 @@ extension Report {
             buckets.reduce(0) { $0 + ($1.trackedFolderCount ?? 0) }
         )
     }
+}
+
+/// The disk split into what SizeBerg measures and what it only infers from the volume sizes.
+public struct DiskOverview: Sendable, Equatable {
+    public var totalBytes: Int64
+    public var freeBytes: Int64
+    /// macOS, its Preboot, Recovery and VM volumes, and volumes like the Nix store: the container
+    /// minus the home volume.
+    public var otherVolumesBytes: Int64
+    /// Apps and Homebrew.
+    public var installedBytes: Int64
+    /// Checkouts, caches, agent waste and container disks the scan measures.
+    public var scannedBytes: Int64
+    /// The rest of the home volume: ~/Library, media, and folders the scan does not walk.
+    public var notScannedBytes: Int64
 }
 
 extension GitInfo {
