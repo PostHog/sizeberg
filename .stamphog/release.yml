@@ -1,0 +1,3 @@
+# Stamphog release gate settings, read at the last approved release (see RELEASING.md).
+mode: self_approve
+channel: '#approvals-devex'
