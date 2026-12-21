@@ -39,6 +39,8 @@ extension GroupReport {
     static let cacheConfidence = 0.6
     /// A scratch or temp folder of a run that ended is used by nothing; only a resumed session reads it again.
     static let leftoverConfidence = 0.9
+    /// A folder in ~/.cache without a cache marker could be anything a tool keeps, so it ranks below leftovers.
+    static let cacheFolderConfidence = 0.7
     /// Quiet days at which confidence reaches about 63%. In line with the stale rules, which wait
     /// 3 days for merged or remote-gone work, 7 days for work whose commits stay on a branch (63% here)
     /// and 21 days for any work (95%).
@@ -56,7 +58,7 @@ extension GroupReport {
     /// Nil for main checkouts, container disks and folders not offered for deletion: the scan never proposes deleting them.
     public func cleanupScore(now: Date = Date()) -> CleanupScore? {
         switch kind {
-        case .mainCheckout, .system:
+        case .mainCheckout, .system, .installed:
             return nil
         case .project where cleanupCommand == nil:
             return nil
@@ -71,9 +73,15 @@ extension GroupReport {
                     ? score(confidence: 0, reason: "a process uses it", verdict: .inUse)
                     : score(confidence: 0, reason: "changed lately", verdict: .recent)
             }
-            return section == .toolCaches
-                ? score(confidence: Self.cacheConfidence, reason: "next run builds it again", verdict: .safe)
-                : score(confidence: Self.leftoverConfidence, reason: "left by a finished run", verdict: .safe)
+            switch section {
+            case .toolCaches:
+                return score(confidence: Self.cacheConfidence, reason: "next run builds it again", verdict: .safe)
+            case .cacheFolders:
+                // Nothing says what the folder is for, only that nothing touched it for a week.
+                return score(confidence: Self.cacheFolderConfidence, reason: "unchanged for a week", verdict: .likely)
+            default:
+                return score(confidence: Self.leftoverConfidence, reason: "left by a finished run", verdict: .safe)
+            }
         case .cache:
             return score(confidence: Self.cacheConfidence, reason: "refills on next install or build", verdict: .safe)
         case .buildOutput:

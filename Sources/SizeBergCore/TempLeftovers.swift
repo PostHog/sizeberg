@@ -9,19 +9,23 @@ import Foundation
 /// - A tool cache is a folder marked with `CACHEDIR.TAG`, the marker Cargo writes into every target
 ///   folder. A tool that gives each run a target folder of its own fills the disk with them.
 /// - Everything else of this user in the temp folders is shown for its size only.
+/// - Other folders in `~/.cache` are run output, checkouts and virtualenvs that agents put there. They
+///   wait `cacheFolderQuietTime`: a tool may use its folder there only once a week.
 ///
 /// A folder stays when a process works in it or has a file open there, when it or a file directly
 /// in it changed within `quietTime`, or when it holds a socket, which belongs to a running service.
 /// Delete also keeps a folder that holds git data.
 struct TempLeftovers {
     static let quietTime: TimeInterval = 6 * 60 * 60
+    static let cacheFolderQuietTime: TimeInterval = 7 * 24 * 60 * 60
 
     struct Leftover: Equatable {
         var prefix: String
         var paths: [String]
     }
 
-    struct ToolCache: Equatable {
+    /// A tool cache, or a folder in `~/.cache` without a cache marker, with what keeps it.
+    struct Folder: Equatable {
         var path: String
         /// The process that uses it, like "pid 123, cargo".
         var holder: String?
@@ -33,7 +37,9 @@ struct TempLeftovers {
 
     struct Found: Equatable {
         var leftovers: [Leftover] = []
-        var toolCaches: [ToolCache] = []
+        var toolCaches: [Folder] = []
+        /// Whether one holds git data is known only after the walk.
+        var cacheFolders: [Folder] = []
         /// Folders of this user in each temp root that are neither, keyed by root.
         var other: [String: [String]] = [:]
     }
@@ -70,12 +76,16 @@ struct TempLeftovers {
                 let path = root + "/" + name
                 guard Self.isOwnFolder(path), !isClaimed(path), name != "claude-\(getuid())" else { continue }
                 let holder = Self.holder(of: path, in: inUse)
-                let quiet = isQuiet(path)
                 if FileManager.default.fileExists(atPath: path + "/CACHEDIR.TAG") {
-                    found.toolCaches.append(ToolCache(path: path, holder: holder, isQuiet: quiet, holdsSocket: Self.holdsSocket(path)))
+                    found.toolCaches.append(Folder(path: path, holder: holder, isQuiet: isQuiet(path), holdsSocket: Self.holdsSocket(path)))
                     continue
                 }
-                guard isTemp else { continue }
+                guard isTemp else {
+                    found.cacheFolders.append(Folder(path: path, holder: holder, isQuiet: isQuiet(path, for: Self.cacheFolderQuietTime),
+                                                          holdsSocket: Self.holdsSocket(path)))
+                    continue
+                }
+                let quiet = isQuiet(path)
                 // Git data is checked right before deleting, in `reasonToSkip`: the check reads the whole folder.
                 if let prefix = Self.generatedPrefix(name), holder == nil, quiet, !Self.holdsSocket(path) {
                     leftovers[prefix, default: []].append(path)
@@ -129,10 +139,11 @@ struct TempLeftovers {
             if let holder = Self.holder(of: folder, in: inUse) {
                 return "A running process uses \(name) (\(holder))."
             }
-            if !isQuiet(folder) {
+            let quietTime = quietTime(for: folder)
+            if !isQuiet(folder, for: quietTime) {
                 return "\(name) changed since the scan."
             }
-            if let reason = activityDeepInside(folder) {
+            if let reason = activityDeepInside(folder, quietTime: quietTime) {
                 return "\(name) \(reason)."
             }
             if holdsGitData(folder) {
@@ -145,9 +156,9 @@ struct TempLeftovers {
     /// The scan looks only at the folder and the files directly in it. Right before deleting, every file
     /// counts: a tool can rewrite `out/result.json` without changing either folder, and a service can
     /// listen on a socket deep inside.
-    private func activityDeepInside(_ folder: String) -> String? {
+    private func activityDeepInside(_ folder: String, quietTime: TimeInterval) -> String? {
         guard let entries = FileManager.default.enumerator(atPath: folder) else { return nil }
-        let cutoff = now.timeIntervalSince1970 - Self.quietTime
+        let cutoff = now.timeIntervalSince1970 - quietTime
         while let entry = entries.nextObject() as? String {
             var info = stat()
             guard lstat(folder + "/" + entry, &info) == 0 else { continue }
@@ -165,13 +176,20 @@ struct TempLeftovers {
         inUse.first { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }.map { "pid \($0.pid), \($0.name)" }
     }
 
+    /// Folders in `~/.cache` without a cache marker wait longer than temp folders and tool caches.
+    private func quietTime(for folder: String) -> TimeInterval {
+        let inCacheRoot = (folder as NSString).deletingLastPathComponent == cacheRoot
+        let tagged = FileManager.default.fileExists(atPath: folder + "/CACHEDIR.TAG")
+        return inCacheRoot && !tagged ? Self.cacheFolderQuietTime : Self.quietTime
+    }
+
     /// The folder and the files directly in it, since writing into a subfolder does not change the folder itself.
-    private func isQuiet(_ folder: String) -> Bool {
+    private func isQuiet(_ folder: String, for quietTime: TimeInterval = TempLeftovers.quietTime) -> Bool {
         let entries = [folder] + Self.children(of: folder).map { folder + "/" + $0 }
         return entries.allSatisfy { path in
             var info = stat()
             guard lstat(path, &info) == 0 else { return true }
-            return now.timeIntervalSince1970 - TimeInterval(info.st_mtimespec.tv_sec) >= Self.quietTime
+            return now.timeIntervalSince1970 - TimeInterval(info.st_mtimespec.tv_sec) >= quietTime
         }
     }
 

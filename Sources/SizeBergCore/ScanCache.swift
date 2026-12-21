@@ -13,6 +13,8 @@ struct ScanCache {
         var entryCount: Int
         var trimFolders: [TrimFolder]
         var trimFolderBytes: [String: Int64]
+        /// Nil in caches from before git markers were looked for; groups that look for them have a new key.
+        var holdsGitMarker: Bool?
     }
 
     struct State: Codable {
@@ -71,6 +73,7 @@ struct ScanCache {
             nestedRoots.sorted().joined(separator: "\u{1}"),
             "\(spec.classify)",
             "\(spec.defaultKind.rawValue)",
+            spec.findsGitMarkers ? "git-markers" : "",
         ].joined(separator: "\u{2}")
         return hash(signature)
     }
@@ -112,7 +115,8 @@ struct ScanCache {
             errorCount: cached.errorCount,
             entries: entries,
             trimFolders: cached.trimFolders,
-            trimFolderBytes: cached.trimFolderBytes
+            trimFolderBytes: cached.trimFolderBytes,
+            holdsGitMarker: cached.holdsGitMarker ?? false
         )
     }
 
@@ -133,7 +137,8 @@ struct ScanCache {
                 errorCount: scan.errorCount,
                 entryCount: scan.entries.count,
                 trimFolders: scan.trimFolders,
-                trimFolderBytes: scan.trimFolderBytes
+                trimFolderBytes: scan.trimFolderBytes,
+                holdsGitMarker: scan.holdsGitMarker ? true : nil
             )
         }
         let state = State(formatVersion: Self.formatVersion, eventID: eventID, volumeUUID: volumeUUID, segments: groups)

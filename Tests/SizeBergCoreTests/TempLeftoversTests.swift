@@ -64,6 +64,50 @@ struct TempLeftoversTests {
         #expect(found.other[realCache] == nil)
     }
 
+    /// Agents put run output and clones in ~/.cache without a cache marker. A tool may use its folder
+    /// there only once a week, so such a folder waits 7 days, not the 6 hours of a temp folder.
+    @Test func cacheFoldersWaitAWeek() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("sizeberg-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let temp = base + "/tmp", cache = base + "/cache"
+        for folder in [temp, "\(cache)/run-output", "\(cache)/lint-target/debug"] {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        }
+        FileManager.default.createFile(atPath: "\(cache)/lint-target/CACHEDIR.TAG", contents: Data())
+        let realCache = realPath(cache)
+
+        let dayLater = Date().addingTimeInterval(24 * 60 * 60)
+        let early = TempLeftovers(tempRoots: [temp], cacheRoot: cache, now: dayLater).find(claimed: [], inUse: [])
+        #expect(early.cacheFolders == [.init(path: "\(realCache)/run-output", holder: nil, isQuiet: false)])
+        #expect(early.toolCaches.map(\.isQuiet) == [true])
+        #expect(TempLeftovers(tempRoots: [temp], cacheRoot: cache, now: dayLater).reasonToSkip(["\(realCache)/run-output"])
+            == "run-output changed since the scan.")
+
+        let weekLater = Date().addingTimeInterval(TempLeftovers.cacheFolderQuietTime + 60)
+        let late = TempLeftovers(tempRoots: [temp], cacheRoot: cache, now: weekLater).find(claimed: [], inUse: [])
+        #expect(late.cacheFolders.map(\.canDelete) == [true])
+        #expect(TempLeftovers(tempRoots: [temp], cacheRoot: cache, now: weekLater).reasonToSkip(["\(realCache)/run-output"]) == nil)
+    }
+
+    /// A worktree's `.git` is a file, and a clone can sit below a folder the walk files as build output.
+    /// The walk must find both, or the item looks like plain run output and gets offered for deletion.
+    @Test func walkFindsGitFilesAndNestedGitFolders() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("sizeberg-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let worktree = base + "/worktree", nested = base + "/nested", plain = base + "/plain"
+        for folder in [worktree, nested + "/dist/clone/.git", plain + "/out"] {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        }
+        FileManager.default.createFile(atPath: worktree + "/.git", contents: Data("gitdir: /elsewhere\n".utf8))
+        let paths = [worktree, nested, plain].map(realPath)
+        let groups = paths.map { WalkGroup(paths: [$0], classify: true, defaultKind: .source, nestedRoots: [], findsGitMarkers: true) }
+        let segments = paths.indices.map { Segment(group: $0, path: paths[$0], kind: .source, filesOnly: false, key: "\($0)") }
+
+        let scans = Walker(groups: groups, initial: WalkProgress(groupCount: groups.count), progress: nil).run(segments, indices: Array(segments.indices))
+
+        #expect(paths.indices.map { scans[$0]?.holdsGitMarker } == [true, true, false])
+    }
+
     /// TMPDIR=/tmp would scan every folder twice: two items with the same folders, and bytes counted twice.
     @Test func aRootInsideAnotherIsScannedOnce() {
         let roots = TempLeftovers(tempRoots: ["/private/tmp", "/tmp", "/private/tmp/claude-1/session"], cacheRoot: "/nonexistent").tempRoots

@@ -124,8 +124,8 @@ struct GroupTable: View {
                     deleteToggle(row)
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 1) {
-                        // Container disks are listed for context; the scan does not split them into removable parts.
-                        Text(row.group.kind == .system ? "n/a" : bytes(row.freesBytes))
+                        // Container disks and apps are listed for context, never offered for deletion.
+                        Text(row.group.kind.isSizeOnly ? "n/a" : bytes(row.freesBytes))
                             .monospacedDigit()
                             .fontWeight(.medium)
                         if row.isParent {

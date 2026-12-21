@@ -30,9 +30,21 @@ public enum GroupKind: String, Codable, Sendable {
     case project
     case cache
     case system
+    /// Apps and Homebrew, walked for their size only. Never offered for deletion.
+    case installed
     /// One list item for the build output and caches inside every checkout, worktree and folder.
     /// The report does not store it; `Report.buildOutputItem` derives it from the other groups.
     case buildOutput
+
+    /// Listed for context, never offered for deletion: container disks and apps.
+    public var isSizeOnly: Bool {
+        self == .system || self == .installed
+    }
+
+    /// Items that stay while their build output and caches go. Elsewhere such folders are never trimmed.
+    public var canTrim: Bool {
+        self == .mainCheckout || self == .worktree || self == .project
+    }
 }
 
 /// What coding agents leave outside checkouts and worktrees. The list shows each section as one row
@@ -41,6 +53,7 @@ public enum AgentWasteSection: String, Codable, CaseIterable, Sendable {
     case scratchpads = "Claude Code scratchpads"
     case tempLeftovers = "Leftover temp folders"
     case toolCaches = "Tool caches in temp folders"
+    case cacheFolders = "Folders in ~/.cache"
     case other = "Other agent files"
 
     /// Ids of the section rows. The report does not store them; `Report.sectionItem` derives them.
@@ -56,6 +69,8 @@ public enum AgentWasteSection: String, Codable, CaseIterable, Sendable {
             return "Temp folders that tools made with a random name and never removed, often because the run was killed. Grouped by name."
         case .toolCaches:
             return "Folders marked as caches (CACHEDIR.TAG) in ~/.cache and the temp folders, like a Cargo target folder per agent run. The next run builds them again."
+        case .cacheFolders:
+            return "Folders in ~/.cache without a cache marker: run output, checkouts and virtualenvs that agents and tools put there. One unchanged for \(Discovery.duration(TempLeftovers.cacheFolderQuietTime)), with no process using it, can go. One that holds a git repository stays: check it by hand."
         case .other:
             return "Shown for their size only. Nothing here is offered for deletion."
         }
@@ -175,6 +190,8 @@ public struct GroupReport: Codable, Identifiable, Sendable {
     public var inUse: Bool? = nil
     /// For agent waste kept because it holds a git repository, which may have the only copy of commits.
     public var holdsGitData: Bool? = nil
+    /// Set for a group measured on another APFS volume of the same container, like the Nix store.
+    public var isOnSeparateVolume: Bool? = nil
 
     public var path: String { paths.first ?? "" }
     /// The row of an agent waste section, which holds its items like a main checkout holds worktrees.
@@ -194,6 +211,9 @@ public struct VolumeInfo: Codable, Sendable {
     public var totalBytes: Int64
     public var freeBytes: Int64
     public var availableForImportantUsageBytes: Int64?
+    /// What the home folder's own APFS volume uses. `totalBytes` and `freeBytes` are the container's,
+    /// which every volume shares (macOS, Preboot, VM, Nix). Nil in older reports.
+    public var homeVolumeUsedBytes: Int64? = nil
 
     /// What a new file can really use: purgeable space counts, unlike in `freeBytes`.
     public var availableBytes: Int64 { availableForImportantUsageBytes ?? freeBytes }

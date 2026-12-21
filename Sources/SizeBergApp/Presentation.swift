@@ -82,6 +82,7 @@ extension GroupReport {
         case .project: return "Folder"
         case .cache: return "Cache"
         case .system: return "Containers"
+        case .installed: return "Installed"
         case .buildOutput: return "Rebuildable"
         case .worktree:
             switch git?.status ?? .active {
@@ -109,6 +110,7 @@ extension GroupReport {
         case .mainCheckout: return .indigo
         case .cache: return .adaptive(light: Color(red: 0.52, green: 0.40, blue: 0.0), dark: Color(red: 0.93, green: 0.78, blue: 0.32))
         case .system: return .purple
+        case .installed: return .teal
         case .project: return .gray
         case .buildOutput: return .adaptive(light: Color(red: 0.70, green: 0.36, blue: 0.0), dark: Color(red: 0.98, green: 0.62, blue: 0.30))
         }
@@ -123,6 +125,7 @@ extension GroupReport {
         case .project: return "folder"
         case .cache: return "archivebox"
         case .system: return "shippingbox"
+        case .installed: return "square.grid.2x2"
         case .buildOutput: return "hammer"
         }
     }

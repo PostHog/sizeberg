@@ -46,7 +46,8 @@ public final class Scanner {
                 paths: specs[index].paths,
                 classify: specs[index].classify,
                 defaultKind: specs[index].defaultKind,
-                nestedRoots: nestedRoots[index]
+                nestedRoots: nestedRoots[index],
+                findsGitMarkers: specs[index].findsGitMarkers
             )
         }
         let state = cache.loadState()
@@ -431,7 +432,8 @@ public final class Scanner {
         return VolumeInfo(
             totalBytes: Int64(info.f_blocks) * blockSize,
             freeBytes: Int64(info.f_bavail) * blockSize,
-            availableForImportantUsageBytes: values?.volumeAvailableCapacityForImportantUsage
+            availableForImportantUsageBytes: values?.volumeAvailableCapacityForImportantUsage,
+            homeVolumeUsedBytes: Discovery.volumeSpaceUsed(path)
         )
     }
 
@@ -587,7 +589,8 @@ private struct ReportBuilder {
     private func buildFolders() -> [Int: [BucketKind: [BuildFolder]]] {
         var byGroup: [Int: [BucketKind: [BuildFolder]]] = [:]
         for (index, scan) in scans.enumerated() {
-            guard let scan, !scan.trimFolders.isEmpty else { continue }
+            // Sizing trim folders reads below them on every rescan; only items that can be trimmed need it.
+            guard let scan, !scan.trimFolders.isEmpty, specs[index].kind.canTrim else { continue }
             let recorded = scan.trimFolders.map { folder in
                 TrimFolder(path: folder.path, kind: folder.kind, bytes: scan.trimFolderBytes[folder.path] ?? 0)
             }
@@ -619,6 +622,8 @@ private struct ReportBuilder {
         let allFolders = buildFolders()
         let tracked = trackedFolders(allFolders)
         var groups: [GroupReport] = []
+        var home = stat()
+        let homeDevice = stat(NSHomeDirectory(), &home) == 0 ? home.st_dev : 0
         for (index, spec) in specs.enumerated() {
             if let fixed = spec.fixedBytes {
                 groups.append(fixedGroup(index: index, spec: spec, bytes: fixed))
@@ -647,7 +652,7 @@ private struct ReportBuilder {
                 buckets.append(report)
             }
             let privateBytes = buckets.reduce(0) { $0 + $1.privateBytes }
-            groups.append(GroupReport(
+            var group = GroupReport(
                 id: index,
                 kind: spec.kind,
                 name: spec.name,
@@ -657,13 +662,26 @@ private struct ReportBuilder {
                 apparentBytes: buckets.reduce(0) { $0 + $1.apparentBytes },
                 privateBytes: privateBytes,
                 freeableAloneBytes: privateBytes + (totals.sets[GroupSet([index])]?.bytes ?? 0),
-                selectable: spec.kind != .mainCheckout && !((spec.kind == .project || spec.section != nil) && spec.cleanupCommand == nil),
+                selectable: spec.kind != .mainCheckout && !spec.kind.isSizeOnly
+                    && !((spec.kind == .project || spec.section != nil) && spec.cleanupCommand == nil),
                 cleanupCommand: spec.cleanupCommand,
                 note: spec.note,
                 section: spec.section,
                 inUse: spec.inUse,
                 holdsGitData: spec.holdsGitData
-            ))
+            )
+            // A worktree on an external disk, or a --root there, is not part of the home volume's numbers.
+            if let scan = scans[index], scan.device != 0, scan.device != homeDevice {
+                group.isOnSeparateVolume = true
+            }
+            // A folder in ~/.cache may be a clone or a worktree with the only copy of its work. Only the walk finds out.
+            if scans[index]?.holdsGitMarker == true {
+                group.selectable = false
+                group.cleanupCommand = nil
+                group.holdsGitData = true
+                group.note = "Holds a git repository, which may have the only copy of its commits. Check it by hand."
+            }
+            groups.append(group)
         }
 
         // One pass over the agents' transcripts and the process table for every checkout.
@@ -710,7 +728,8 @@ private struct ReportBuilder {
             freeableAloneBytes: 0,
             selectable: spec.kind == .worktree,
             cleanupCommand: spec.cleanupCommand,
-            note: [spec.note, spec.showsDockerUsage ? dockerUsage : nil].compactMap { $0 }.joined(separator: "\n").nilIfEmpty
+            note: [spec.note, spec.showsDockerUsage ? dockerUsage : nil].compactMap { $0 }.joined(separator: "\n").nilIfEmpty,
+            isOnSeparateVolume: spec.isOnSeparateVolume ? true : nil
         )
     }
 }

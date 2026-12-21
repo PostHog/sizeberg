@@ -11,6 +11,7 @@ struct GroupSpec {
     var note: String?
     /// Set for groups measured as one number instead of a walk, like a container disk image.
     var fixedBytes: Int64?
+    var isOnSeparateVolume = false
     /// Container disks get `docker system df` output in their note. It is slow, so the scanner runs it in the background.
     var showsDockerUsage = false
     var section: AgentWasteSection?
@@ -18,6 +19,9 @@ struct GroupSpec {
     var holdsGitData: Bool?
 
     var isWalked: Bool { fixedBytes == nil && kind != .system }
+    var path: String { paths.first ?? "" }
+    /// A folder in ~/.cache may be a clone or a worktree with the only copy of its work.
+    var findsGitMarkers: Bool { section == .cacheFolders }
 }
 
 /// Finds what to measure: repos and their worktrees under the roots, other folders there,
@@ -55,9 +59,16 @@ struct Discovery {
         }
         let caches = cacheSpecs()
         // Repositories and worktrees in a temp folder are items of their own, with checks for local work.
-        let agentWaste = agentWasteSpecs(keeping: worktrees, claimed: caches.flatMap(\.paths) + Array(claimed))
+        // With --root ~/.cache its folders are folder items already; listing them again would count them twice.
+        let agentWaste = agentWasteSpecs(keeping: worktrees, claimed: caches.flatMap(\.paths) + Array(claimed) + projects.flatMap(\.paths))
         specs += projects
-        specs += caches + agentWaste + systemSpecs()
+        specs += caches + agentWaste
+        // With --root ~, ~/Applications is a folder item already; walking it twice would count it twice.
+        let scanned = specs.flatMap(\.paths)
+        specs += installedSpecs().filter { spec in
+            !scanned.contains { spec.path == $0 || spec.path.hasPrefix($0 + "/") }
+        }
+        specs += systemSpecs()
         return specs
     }
 
@@ -220,6 +231,7 @@ struct Discovery {
         return sessionSpecs(scratchpads.sessions(keeping: worktrees, inUse: inUse), named: worktrees)
             + leftoverSpecs(found.leftovers)
             + toolCacheSpecs(found.toolCaches)
+            + cacheFolderSpecs(found.cacheFolders)
             + otherAgentSpecs(found.other)
     }
 
@@ -281,14 +293,26 @@ struct Discovery {
         return specs
     }
 
-    private func toolCacheSpecs(_ caches: [TempLeftovers.ToolCache]) -> [GroupSpec] {
+    /// Why a folder stays or that it can go, for tool caches and folders in ~/.cache.
+    private static func usageNote(_ folder: TempLeftovers.Folder, quietTime: TimeInterval, whenQuiet: String = "") -> String {
+        if let holder = folder.holder {
+            return "In use: \(holder)."
+        }
+        if folder.holdsSocket {
+            return "Holds a socket, so a service may use it."
+        }
+        guard folder.isQuiet else {
+            return "Changed in the last \(duration(quietTime))."
+        }
+        return "Unchanged for \(duration(quietTime)), and no process uses it." + whenQuiet
+    }
+
+    private func toolCacheSpecs(_ caches: [TempLeftovers.Folder]) -> [GroupSpec] {
         let kept = caches.filter { !$0.canDelete }
         let deletable = caches.filter(\.canDelete)
         let room = max(1, Self.maxToolCacheItems - kept.count)
         var specs = (kept.prefix(Self.maxToolCacheItems) + deletable.prefix(room)).map { cache in
-            let note = cache.holder.map { "In use: \($0)." }
-                ?? (cache.holdsSocket ? "Holds a socket, so a service may use it." : nil)
-                ?? (cache.isQuiet ? "Unchanged for \(Self.duration(TempLeftovers.quietTime)), and no process uses it. The next run builds it again." : "Changed in the last \(Self.duration(TempLeftovers.quietTime)).")
+            let note = Self.usageNote(cache, quietTime: TempLeftovers.quietTime, whenQuiet: " The next run builds it again.")
             return agentWasteSpec(.toolCaches, name: (cache.path as NSString).lastPathComponent, paths: [cache.path],
                                   deletable: cache.canDelete, inUse: cache.holder != nil, note: note)
         }
@@ -303,6 +327,19 @@ struct Discovery {
                                         inUse: false, note: "Unchanged for \(Self.duration(TempLeftovers.quietTime)), and no process uses them."))
         }
         return specs
+    }
+
+    /// One item per folder: one may hold a git repository or worktree, found only by the walk, which keeps
+    /// that item. See `GroupSpec.findsGitMarkers` and `Scanner.build`.
+    private func cacheFolderSpecs(_ folders: [TempLeftovers.Folder]) -> [GroupSpec] {
+        folders.map { folder in
+            let note = Self.usageNote(folder, quietTime: TempLeftovers.cacheFolderQuietTime)
+            var spec = agentWasteSpec(.cacheFolders, name: (folder.path as NSString).lastPathComponent, paths: [folder.path],
+                                      deletable: folder.canDelete, inUse: folder.holder != nil, note: note)
+            spec.classify = true
+            spec.defaultKind = .source
+            return spec
+        }
     }
 
     private func otherAgentSpecs(_ other: [String: [String]]) -> [GroupSpec] {
@@ -374,6 +411,30 @@ struct Discovery {
         return definitions
     }
 
+    /// Apps and Homebrew, for their size only: what a fresh setup installs, next to what work leaves behind.
+    private func installedSpecs() -> [GroupSpec] {
+        let places = [
+            ("Applications", "/Applications", "Apps for every user. Uninstall the ones you no longer use."),
+            ("Your applications", "\(home)/Applications", "Apps only you use."),
+            ("Homebrew", "/opt/homebrew", "brew autoremove drops unused dependencies, brew cleanup old versions. Downloads are a cache item of their own."),
+            ("Homebrew", "/usr/local/Homebrew", "brew autoremove drops unused dependencies, brew cleanup old versions."),
+            ("Homebrew packages", "/usr/local/Cellar", "Packages Homebrew installed in /usr/local."),
+        ]
+        return places.compactMap { name, path, note in
+            guard FileManager.default.fileExists(atPath: path) else { return nil }
+            return GroupSpec(
+                kind: .installed,
+                name: name,
+                paths: [realPath(path)],
+                classify: false,
+                defaultKind: .source,
+                gitSeed: nil,
+                cleanupCommand: nil,
+                note: note
+            )
+        }
+    }
+
     private func systemSpecs() -> [GroupSpec] {
         var specs: [GroupSpec] = []
         let images = [
@@ -409,7 +470,8 @@ struct Discovery {
                 gitSeed: nil,
                 cleanupCommand: "nix-collect-garbage -d",
                 note: "Separate APFS volume that shares free space with your data volume.",
-                fixedBytes: nixBytes
+                fixedBytes: nixBytes,
+                isOnSeparateVolume: true
             ))
         }
         return specs
@@ -429,11 +491,11 @@ struct Discovery {
         guard statfs(mountPoint, &volume) == 0, statfs(home, &homeVolume) == 0 else { return nil }
         let sameVolume = volume.f_fsid.val.0 == homeVolume.f_fsid.val.0 && volume.f_fsid.val.1 == homeVolume.f_fsid.val.1
         guard !sameVolume else { return nil }
-        return volumeSpaceUsed(mountPoint)
+        return Self.volumeSpaceUsed(mountPoint)
     }
 
     /// statfs reports the whole APFS container, which every volume shares. ATTR_VOL_SPACEUSED is per volume.
-    private func volumeSpaceUsed(_ mountPoint: String) -> Int64? {
+    static func volumeSpaceUsed(_ mountPoint: String) -> Int64? {
         var request = attrlist()
         request.bitmapcount = u_short(ATTR_BIT_MAP_COUNT)
         request.volattr = attrgroup_t(ATTR_VOL_INFO) | attrgroup_t(ATTR_VOL_SPACEUSED)
