@@ -240,30 +240,77 @@ struct CleanupRunnerTests {
     }
 
     /// git worktree remove deletes ignored files without asking. Only the ones that would really be
-    /// lost count: not rebuildable, and not the same as the main checkout's copy.
+    /// lost count: not rebuildable, not compiled, not already in git, and not the same as the main
+    /// checkout's copy. A folder counts only when a file inside it would be lost.
     @Test func ignoredFilesListOnlyWhatDeletingWouldLose() throws {
         let (root, repo, worktree) = try Self.repoWithWorktree()
         defer { try? FileManager.default.removeItem(at: root) }
-        let write = { (folder: URL, path: String, text: String) in
+        let write = { (folder: URL, path: String, data: Data) in
             let url = folder.appendingPathComponent(path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: url)
+            try data.write(to: url)
         }
-        try write(worktree, ".gitignore", ".env*\nnotes.md\nnode_modules/\n.trunk/\n")
-        try write(worktree, ".env", "SHARED=1\n")
-        try write(repo, ".env", "SHARED=1\n")
-        try write(worktree, ".env.local", "ONLY_HERE=1\n")
-        try write(worktree, "notes.md", "half a thought\n")
-        try write(worktree, "node_modules/pkg/index.js", "x\n")
-        try write(worktree, ".trunk/out/log", "x\n")
-        try Self.git(["add", ".gitignore"], in: worktree)
+        let text = { (folder: URL, path: String, text: String) in try write(folder, path, Data(text.utf8)) }
+        try text(worktree, ".gitignore", """
+            .env*
+            !*.example
+            notes.md
+            node_modules/
+            .trunk/
+            config.yml
+            shared/
+            old/
+            empty/
+            wheel-data/
+            scratch/
+            next-env.d.ts
+            .watchman-cookie-*
+            pipe
+            link
+            locked/
+
+            """)
+        // The main checkout keeps its copy.
+        try text(worktree, ".env", "SHARED=1\n")
+        try text(repo, ".env", "SHARED=1\n")
+        try text(worktree, ".env.local", "ONLY_HERE=1\n")
+        // Copies of what git has: a setup script's .env, and a build step's copy of a tracked doc.
+        try text(worktree, ".env.dev", "FROM_TEMPLATE=1\n")
+        try text(worktree, ".env.dev.example", "FROM_TEMPLATE=1\n")
+        try text(worktree, "docs/guide.md", "how to\n")
+        try text(worktree, "shared/guide.md", "how to\n")
+        try text(worktree, "config.yml", "edited: true\n")
+        try text(worktree, "config.yml.example", "edited: false\n")
+        try text(worktree, "notes.md", "half a thought\n")
+        try text(worktree, "node_modules/pkg/index.js", "x\n")
+        try text(worktree, ".trunk/out/log", "x\n")
+        // Left behind when a branch moved the code: only bytecode, or nothing at all.
+        try text(worktree, "old/api/__pycache__/views.cpython-314.pyc", "x\n")
+        try text(worktree, "old/target/debug/tool.d", "x\n")
+        try FileManager.default.createDirectory(at: worktree.appendingPathComponent("empty/inner"), withIntermediateDirectories: true)
+        try write(worktree, "wheel-data/platlib/tool/bin/tool", Data([0xCF, 0xFA, 0xED, 0xFE, 0x0C, 0x00]))
+        try text(worktree, "scratch/__pycache__/a.pyc", "x\n")
+        try text(worktree, "scratch/idea.py", "print('hi')\n")
+        try text(worktree, "packages/web/next-env.d.ts", "/// <reference types=\"next\" />\n")
+        try text(worktree, ".watchman-cookie-host-1-2", "")
+        // A pipe holds nothing, and opening one would wait for a writer; a link leaves its target.
+        #expect(mkfifo(worktree.appendingPathComponent("pipe").path, 0o644) == 0)
+        try FileManager.default.createSymbolicLink(atPath: worktree.appendingPathComponent("link").path, withDestinationPath: "pipe")
+        // A folder that cannot be read may hold anything.
+        try text(worktree, "locked/inner/secret.txt", "x\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: worktree.appendingPathComponent("locked/inner").path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: worktree.appendingPathComponent("locked/inner").path) }
+        try Self.git(["add", ".gitignore", ".env.dev.example", "config.yml.example", "docs/guide.md"], in: worktree)
         try Self.git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "ignore"], in: worktree)
 
         let lost = try #require(IgnoredFiles.lost(in: worktree.path, mainCheckout: repo.path))
 
         #expect(lost == [
             IgnoredFile(path: ".env.local", looksSecret: true),
+            IgnoredFile(path: "config.yml", looksSecret: false),
+            IgnoredFile(path: "locked/", looksSecret: false),
             IgnoredFile(path: "notes.md", looksSecret: false),
+            IgnoredFile(path: "scratch/", looksSecret: false),
         ])
     }
 }
