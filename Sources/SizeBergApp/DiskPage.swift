@@ -128,7 +128,7 @@ struct DiskHistoryChart: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Last \(Int(Self.window / DiskHistory.day)) days").font(.headline)
             if let first = entries.first, let last = entries.last, entries.count >= 2 {
-                changes(from: DiskHistory.recent(entries, within: Self.week).first ?? first, to: last)
+                changes(from: DiskHistory.baseline(entries, age: Self.week) ?? first, to: last)
                 DiskHistoryLines(entries: entries, last: last)
             } else {
                 Text("The chart fills in as SizeBerg scans. It keeps one point per hour for \(Int(DiskHistory.keepTime / DiskHistory.day)) days.")
@@ -139,7 +139,8 @@ struct DiskHistoryChart: View {
 
     /// How each section moved in the last week, or since the history starts.
     private func changes(from earlier: DiskHistory.Entry, to latest: DiskHistory.Entry) -> some View {
-        let since = latest.date.timeIntervalSince(earlier.date) >= Self.week - DiskHistory.day
+        let span = latest.date.timeIntervalSince(earlier.date)
+        let since = abs(span - Self.week) < DiskHistory.day
             ? "in the last 7 days" : "since \(earlier.date.formatted(date: .abbreviated, time: .omitted))"
         return HStack(spacing: 20) {
             ForEach(DiskOverview.Section.allCases, id: \.self) { section in

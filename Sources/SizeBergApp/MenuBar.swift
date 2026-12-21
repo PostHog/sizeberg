@@ -285,7 +285,8 @@ struct MenuBarContent: View {
     @ViewBuilder
     private var freeSpace: some View {
         if let volume = watcher.volume {
-            DiskSpace(volume: volume, overview: model.report?.diskOverview, isLow: watcher.isLow)
+            // The live reading for the line and the bar alike, not the scan's hours-old one for the bar.
+            DiskSpace(volume: volume, overview: model.report?.diskOverview(volume: volume), isLow: watcher.isLow)
         } else {
             Text("Reading free space…")
                 .foregroundStyle(.secondary)

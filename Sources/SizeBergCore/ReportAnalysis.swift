@@ -25,10 +25,12 @@ extension Report {
 
     /// Removes the last report and the per-folder scan cache, so the next scan starts from nothing.
     /// macOS still holds recently read file metadata in memory, so that scan is faster than one after a restart.
+    /// The last report and the scan cache. The disk history and the auto cleanup log in the same folder stay:
+    /// no scan can bring them back.
     public static func clearCaches() throws {
-        let directory = cacheURL.deletingLastPathComponent()
-        guard FileManager.default.fileExists(atPath: directory.path) else { return }
-        try FileManager.default.removeItem(at: directory)
+        for url in [cacheURL, ScanCache().directory] where FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
     }
 
     public func saveToCache() throws {

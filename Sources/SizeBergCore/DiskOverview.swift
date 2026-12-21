@@ -112,6 +112,12 @@ public struct DiskOverview: Sendable, Equatable {
 extension Report {
     /// Nil for reports from before the home volume's own size was recorded.
     public var diskOverview: DiskOverview? {
+        diskOverview(volume: volume)
+    }
+
+    /// The scan's numbers against a newer reading of the volume, as the menu bar takes every few minutes:
+    /// space that changed since the scan shows under "not scanned" until the next one.
+    public func diskOverview(volume: VolumeInfo) -> DiskOverview? {
         guard let homeUsed = volume.homeVolumeUsedBytes else { return nil }
         // Clones never cross volumes, so a shared set with an item elsewhere is elsewhere entirely.
         let elsewhere = Set(groups.filter { $0.isOnSeparateVolume == true }.map(\.id))
@@ -127,25 +133,27 @@ extension Report {
         }
         // Shared data stays while any setup item holds a copy, so it counts there first.
         for set in sharedSets where !set.groupIDs.contains(where: elsewhere.contains) {
-            let holders = set.groupIDs.compactMap { group($0) }.compactMap(DiskOverview.Kind.init)
+            let holders = set.groupIDs.filter { $0 != Report.outsideGroupID }.compactMap { group($0) }.compactMap(DiskOverview.Kind.init)
             guard let kind = holders.first(where: { $0.section == .setup }) ?? holders.first else { continue }
             bytes[kind, default: 0] += set.bytes
         }
         let containerUsed = max(0, volume.totalBytes - volume.freeBytes)
         bytes[.macOS] = max(0, containerUsed - homeUsed)
         // Free is what Finder shows: it counts space macOS can purge, like old caches and snapshots, which
-        // the home volume reports as used. That space moves from "not scanned" to free.
-        let purgeable = max(0, volume.availableBytes - volume.freeBytes)
+        // the home volume reports as used. That space moves from "not scanned" to free, but never more than
+        // "not scanned" holds: purgeable space inside scanned folders is counted there already.
         let scannedOnHome = bytes.filter { $0.key != .macOS }.values.reduce(0, +)
+        let unscanned = max(0, homeUsed - scannedOnHome)
+        let purgeable = min(max(0, volume.availableBytes - volume.freeBytes), unscanned)
         let parts = DiskOverview.Kind.allCases.compactMap { kind -> DiskOverview.Part? in
             guard let used = bytes[kind], used > 0 else { return nil }
             return DiskOverview.Part(kind: kind, bytes: used, getBackBytes: freeableBytes(selection: deletable[kind] ?? []))
         }
         return DiskOverview(
             totalBytes: volume.totalBytes,
-            freeBytes: volume.availableBytes,
+            freeBytes: volume.freeBytes + purgeable,
             parts: parts,
-            notScannedBytes: max(0, homeUsed - purgeable - scannedOnHome)
+            notScannedBytes: unscanned - purgeable
         )
     }
 }
@@ -205,6 +213,13 @@ public enum DiskHistory {
 
     private static func hour(of date: Date) -> Int {
         Int(date.timeIntervalSince1970 / 3600)
+    }
+
+    /// The newest entry at least `age` older than the last one, or the oldest there is: after a gap
+    /// between scans the change still compares two different points.
+    public static func baseline(_ entries: [Entry], age: TimeInterval) -> Entry? {
+        guard let last = entries.last else { return nil }
+        return entries.last { last.date.timeIntervalSince($0.date) >= age } ?? entries.first
     }
 
     /// The entries within `window` before the last one.

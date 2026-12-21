@@ -54,6 +54,15 @@ struct DiskOverviewTests {
         #expect(DiskOverview.Section.allCases.map { overview.bytes(in: $0) }.reduce(0, +) == overview.totalBytes)
     }
 
+    /// More purgeable space than the unscanned part: the excess sits in scanned folders, already counted.
+    @Test func purgeableSpaceNeverPushesThePartsPastTheDisk() throws {
+        let overview = try #require(Self.report([Self.group(0, .worktree, bytes: 700)], available: 350).diskOverview)
+
+        #expect(overview.notScannedBytes == 0)
+        #expect(overview.freeBytes == 200 * Self.gigabyte)
+        #expect(DiskOverview.Section.allCases.map { overview.bytes(in: $0) }.reduce(0, +) == overview.totalBytes)
+    }
+
     @Test func olderReportsHaveNoOverview() {
         let volume = VolumeInfo(totalBytes: 1000, freeBytes: 100, availableForImportantUsageBytes: nil)
         let report = Report(scannedAt: Date(), durationSeconds: 1, roots: [], fileCount: 0, errorCount: 0, volume: volume,
@@ -75,5 +84,8 @@ struct DiskOverviewTests {
         let entries = DiskHistory.load(from: file)
         #expect(entries.map { $0.leftoverBytes / Self.gigabyte } == [110, 130])
         #expect(DiskHistory.recent(entries, within: 30 * 60) == [entries[1]])
+        // A week back from the last entry there is nothing, so the change starts at the oldest entry.
+        #expect(DiskHistory.baseline(entries, age: 7 * DiskHistory.day) == entries[0])
+        #expect(DiskHistory.baseline(entries, age: 30 * 60) == entries[0])
     }
 }

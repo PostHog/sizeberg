@@ -118,7 +118,8 @@ struct DiskSpace: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: isLarge ? 10 : 6) {
-            Text("\(bytes(volume.availableBytes)) free of \(bytes(volume.totalBytes))")
+            // The overview's free space, so the line and the bar always agree.
+            Text("\(bytes(overview?.freeBytes ?? volume.availableBytes)) free of \(bytes(volume.totalBytes))")
                 .font(isLarge ? .title2.weight(.semibold) : .headline)
                 .monospacedDigit()
                 .foregroundStyle(isLow ? GroupReport.localWorkColor : Color.primary)
