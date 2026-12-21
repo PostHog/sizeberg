@@ -160,11 +160,21 @@ final class DiskWatcher {
     private func warnAboutGrowth(from previous: Report?, to report: Report) {
         guard let previous else { return }
         let growth = report.agentWasteTotalBytes - previous.agentWasteTotalBytes
-        guard growth >= DiskWatch.wasteGrowthBytes else { return }
-        notify(
-            title: "Temp folders are growing fast",
-            body: "Agent and temp folders grew \(bytes(growth)) since the last scan. \(canFreeText)"
-        )
+        if growth >= DiskWatch.wasteGrowthBytes {
+            notify(
+                title: "Temp folders are growing fast",
+                body: "Agent and temp folders grew \(bytes(growth)) since the last scan. \(canFreeText)"
+            )
+        }
+        // A leak in a folder SizeBerg does not read shows only here, like agents moving their output to ~/.cache.
+        guard let before = previous.diskOverview, let after = report.diskOverview else { return }
+        let outside = after.notScannedBytes - before.notScannedBytes
+        if outside >= DiskWatch.wasteGrowthBytes {
+            notify(
+                title: "Something outside the scan is growing",
+                body: "Not scanned grew \(bytes(outside)) since the last scan, in folders SizeBerg does not read. The Disk page shows the trend."
+            )
+        }
     }
 
     private func warn(_ event: DiskWatch.Event) {
@@ -275,7 +285,8 @@ struct MenuBarContent: View {
     @ViewBuilder
     private var freeSpace: some View {
         if let volume = watcher.volume {
-            DiskSpace(volume: volume, overview: model.report?.diskOverview, isLow: watcher.isLow)
+            // The live reading for the line and the bar alike, not the scan's hours-old one for the bar.
+            DiskSpace(volume: volume, overview: model.report?.diskOverview(volume: volume), isLow: watcher.isLow)
         } else {
             Text("Reading free space…")
                 .foregroundStyle(.secondary)

@@ -37,7 +37,7 @@ The app is about 3.5 MB, the download about 1.8 MB. While a rescan runs it uses 
 
 See [RELEASING.md](RELEASING.md) for how releases are built, signed and published.
 
-SizeBerg also lives in the menu bar: it keeps running after the window closes, with a Dock icon only while the window is open, and adds itself to your login items once (remove it in System Settings to stop that). The iceberg is an outline while the disk has room, solid under 25% free, and red under 10%. It warns when free space falls under 10% or drops 20 GB within an hour, and when temp and agent folders grow 20 GB between scans. Without the window it scans about every 6 hours, or right after free space drops, through the bundled CLI at background priority. There are no settings for any of this. The one setting is auto cleanup, in the menu bar and in SizeBerg › Settings (⌘,).
+SizeBerg also lives in the menu bar: it keeps running after the window closes, with a Dock icon only while the window is open, and adds itself to your login items once (remove it in System Settings to stop that). The iceberg is an outline while the disk has room, solid under 25% free, and red under 10%. It warns when free space falls under 10% or drops 20 GB within an hour, and when temp and agent folders, or the part of the disk it does not scan, grow 20 GB between scans. Without the window it scans about every 6 hours, or right after free space drops, through the bundled CLI at background priority. There are no settings for any of this. The one setting is auto cleanup, in the menu bar and in SizeBerg › Settings (⌘,).
 
 ### Auto cleanup
 
@@ -56,7 +56,7 @@ Folders in `~/.cache` without a cache marker, folders next to your repositories,
 - Folders in `~/.cache` without a cache marker, one item each: run output, clones and virtualenvs that agents put there. One unchanged for 7 days, with no process using it, can go; one that holds a git repository stays, to check by hand.
 - Container disks (OrbStack, Docker Desktop) and the Nix store volume, as single numbers.
 - Apps and Homebrew (`/Applications`, `~/Applications`, `/opt/homebrew`), for their size only.
-- The whole disk, in the sidebar: what the scan measures, apps, the rest of your volume it does not walk, and macOS with its other volumes. The parts come from the scan and the volume sizes, so they cost no extra reading. A "not scanned" part that grows points at a folder the scan does not know.
+- The whole disk, in four parts that read the same in the sidebar, the menu bar and the Disk page: your setup (macOS, apps and Homebrew, your checkouts and folders), leftovers (worktrees, caches, agent waste, container disks), not scanned (the rest of your volume, like `~/Library`), and free. The parts come from the scan and the volume sizes, so they cost no extra reading. The Disk page lists each part, with what deleting the leftovers gets back, and charts the parts over the last 30 days. SizeBerg keeps one point per hour for 90 days in `disk-history.json`.
 
 Inside each folder, files land in buckets: dependencies (`node_modules`, venvs), build output (`target`, `dist`, `.mypy_cache`, ...), caches, git data, and the rest.
 

@@ -207,7 +207,7 @@ public struct SharedSet: Codable, Sendable {
     public var familyCount: Int
 }
 
-public struct VolumeInfo: Codable, Sendable {
+public struct VolumeInfo: Codable, Sendable, Equatable {
     public var totalBytes: Int64
     public var freeBytes: Int64
     public var availableForImportantUsageBytes: Int64?

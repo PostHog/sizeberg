@@ -28,6 +28,8 @@ struct ContentView: View {
         @Bindable var model = model
         if let progress = model.progress, progress.phase != .discovering, model.report == nil || model.isFullScan {
             ScanningView(progress: progress, previous: model.report)
+        } else if model.filter == .disk, let report = model.report {
+            DiskPage(report: report)
         } else if let report = model.report {
             MainContent(report: report)
                 .inspector(isPresented: $model.showInspector) {
@@ -45,6 +47,9 @@ struct ContentView: View {
         }
         guard let report = model.report else { return "" }
         let scanned = "scanned \(report.scannedAt.formatted(.relative(presentation: .named)))"
+        if model.filter == .disk {
+            return scanned
+        }
         let count = model.visibleGroups(in: report).count
         return "\(count) \(count == 1 ? "item" : "items") · \(scanned)"
     }
@@ -52,7 +57,7 @@ struct ContentView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         @Bindable var model = model
-        if model.report != nil {
+        if model.report != nil, model.filter != .disk {
             ToolbarItem(placement: .navigation) {
                 Picker("View", selection: $model.viewMode) {
                     ForEach(ScanModel.ViewMode.allCases) { mode in
