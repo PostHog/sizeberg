@@ -59,7 +59,8 @@ struct Discovery {
         }
         let caches = cacheSpecs()
         // Repositories and worktrees in a temp folder are items of their own, with checks for local work.
-        let agentWaste = agentWasteSpecs(keeping: worktrees, claimed: caches.flatMap(\.paths) + Array(claimed))
+        // With --root ~/.cache its folders are folder items already; listing them again would count them twice.
+        let agentWaste = agentWasteSpecs(keeping: worktrees, claimed: caches.flatMap(\.paths) + Array(claimed) + projects.flatMap(\.paths))
         specs += projects
         specs += caches + agentWaste
         // With --root ~, ~/Applications is a folder item already; walking it twice would count it twice.
