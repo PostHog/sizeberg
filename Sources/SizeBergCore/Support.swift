@@ -104,7 +104,7 @@ public func displayPath(_ path: String) -> String {
 }
 
 /// A `.git` folder or file anywhere inside: a clone, a worktree or a submodule. rm -rf on such a
-/// folder would skip the checks for uncommitted and unpushed work that git items get.
+/// folder would skip the checks for uncommitted changes and commits on no branch that git items get.
 /// node_modules is skipped: packages there carry their own .git only when they are git dependencies.
 func holdsGitData(_ folder: String) -> Bool {
     guard let entries = FileManager.default.enumerator(atPath: folder) else { return true }

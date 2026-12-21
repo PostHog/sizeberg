@@ -17,6 +17,10 @@ struct GitSeed {
 final class GitInspector: @unchecked Sendable {
     /// A worktree whose work is merged or whose remote branch is gone counts as stale after this many quiet days.
     static let finishedWorkQuietDays = 3.0
+    /// A worktree whose commits all stay in the repository, on a branch or a remote, counts as stale after
+    /// this many quiet days. Deleting it costs a new checkout, not work. Shorter would catch pull requests
+    /// that wait for review.
+    static let keptWorkQuietDays = 7.0
     /// Any worktree counts as stale after this many quiet days.
     static let anyWorkQuietDays = 21.0
 
@@ -94,6 +98,7 @@ final class GitInspector: @unchecked Sendable {
             merged = Shell.run(git, ["-C", path, "merge-base", "--is-ancestor", "HEAD", defaultRef]).status == 0
         }
         info.hasUnpushedCommits = Self.hasUnpushedCommits(at: path, git: git)
+        info.hasCommitsOnNoBranch = info.hasUnpushedCommits == true && Self.hasCommitsOnNoBranch(at: path, git: git)
         let head = Shell.run(git, ["-C", path, "rev-parse", "HEAD"], timeout: 10).output.trimmingCharacters(in: .whitespacesAndNewlines)
         info.headCommit = head.isEmpty ? nil : head
         // Squash merges leave commits that look unmerged and unpushed, though the work landed.
@@ -152,8 +157,19 @@ final class GitInspector: @unchecked Sendable {
 
     /// Commits on HEAD that no remote branch has. A failed check counts as yes.
     static func hasUnpushedCommits(at path: String, git: String) -> Bool {
-        let unpushed = Shell.run(git, ["-C", path, "rev-list", "-n", "1", "HEAD", "--not", "--remotes"])
-        return unpushed.status != 0 || !unpushed.output.isEmpty
+        hasCommits(at: path, git: git, notIn: ["--remotes"])
+    }
+
+    /// Commits on HEAD that no local branch and no remote branch has. On a branch this is always no,
+    /// because the branch itself holds HEAD. A failed check counts as yes.
+    static func hasCommitsOnNoBranch(at path: String, git: String) -> Bool {
+        hasCommits(at: path, git: git, notIn: ["--branches", "--remotes"])
+    }
+
+    /// Commits on HEAD that none of the refs hold. A failed check counts as yes: never call work safe unchecked.
+    private static func hasCommits(at path: String, git: String, notIn refs: [String]) -> Bool {
+        let result = Shell.run(git, ["-C", path, "rev-list", "-n", "1", "HEAD", "--not"] + refs)
+        return result.status != 0 || !result.output.isEmpty
     }
 
     private static func quietDays(_ info: GitInfo) -> Double {
@@ -162,7 +178,9 @@ final class GitInspector: @unchecked Sendable {
 
     private static func isStale(_ info: GitInfo) -> Bool {
         let quietDays = quietDays(info)
-        return (info.workIsFinished && quietDays >= finishedWorkQuietDays) || quietDays >= anyWorkQuietDays
+        return (info.workIsFinished && quietDays >= finishedWorkQuietDays)
+            || (info.hasCommitsOnNoBranch == false && quietDays >= keptWorkQuietDays)
+            || quietDays >= anyWorkQuietDays
     }
 
     /// The index file changes on every checkout, commit, add and status, so its mtime tracks use.

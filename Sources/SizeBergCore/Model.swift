@@ -81,6 +81,9 @@ public struct GitInfo: Codable, Sendable {
     public var hasUncommittedChanges: Bool?
     public var hasUnpushedCommits: Bool?
     public var status: WorktreeStatus
+    /// Commits on HEAD that no branch and no remote holds, as on a detached HEAD. Only these go with
+    /// the worktree: a branch lives in the repository, so its commits stay after `git worktree remove`.
+    public var hasCommitsOnNoBranch: Bool? = nil
     /// The commit HEAD pointed at, so a rescan can tell a commit happened without running git status.
     public var headCommit: String? = nil
     /// How work that git calls unmerged and unpushed landed anyway: the squash commit on the default

@@ -42,7 +42,7 @@ struct PlanBar: View {
         Button("Select Stale · \(bytes(staleBytes))") { model.selectStale() }
             // Missing worktrees free nothing but still have a prune to run.
             .disabled(report.staleSelection.isEmpty)
-            .help("Worktrees quiet for 3 days with merged or remote-gone work, or quiet for 21 days, and the package stores that hold their dependencies.")
+            .help("Worktrees quiet for 3 days with merged or remote-gone work, quiet for 7 days with every commit on a branch or remote, or quiet for 21 days, and the package stores that hold their dependencies.")
     }
 
     @ViewBuilder

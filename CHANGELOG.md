@@ -3,6 +3,8 @@
 ## 0.1.11 (unreleased)
 
 - Correct numbers past 192 items. Shared data was tracked in a 256-bit set, so with more items, item 300 counted as item 236 and some items counted as "outside the scan". Items got each other's bytes, or none: on the test machine, with 518 items, "Really on disk" read 481 GB instead of 423 GB, and 24 worktrees claimed to free more than du reports. There is no item limit now, and folders next to repositories are no longer lumped into "Other folders".
+- Worktrees whose commits all stay on a branch or a remote now count as stale after 7 quiet days (was 21). Unpushed commits on a branch are no longer local work: `git worktree remove` keeps the branch, so `git worktree add <path> <branch>` brings the work back. Commits on a detached HEAD are on no branch and still hold a worktree back, and so do uncommitted changes. On the test machine this took the safe plan from 29 worktrees and 42 GB to 177 worktrees and 122 GB.
+- Clean Up checks for commits on no branch right before removing a worktree, in place of commits on no remote.
 
 ## 0.1.10
 

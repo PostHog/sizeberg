@@ -150,8 +150,8 @@ enum BranchState {
         var states: [BranchState] = []
         if git.hasUncommittedChanges == true {
             states.append(.localWork("Uncommitted changes"))
-        } else if git.hasUnpushedCommits == true, git.mergedIntoDefault != true {
-            states.append(.localWork("Commits that no remote has"))
+        } else if git.hasCommitsOnlyHere {
+            states.append(.localWork("Commits on no branch"))
         }
         if git.mergedIntoDefault == true {
             states.append(.merged)
@@ -304,7 +304,7 @@ extension CleanupVerdict {
         case .likely: return "Quiet for a while, so most likely no longer needed. Local work counts only where git status was checked."
         case .recent: return "Used lately, so you may still need it."
         case .inUse: return "An agent or a process works here now."
-        case .risky: return "Deleting it loses uncommitted changes or commits no remote has."
+        case .risky: return "Deleting it loses uncommitted changes or commits on no branch."
         }
     }
 }

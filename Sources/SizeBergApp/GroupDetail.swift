@@ -274,8 +274,12 @@ struct GroupDetail: View {
             }
             LabeledContent("Remote branch gone") { yesNo(git.upstreamGone) }
             LabeledContent("Uncommitted changes") { yesNo(git.hasUncommittedChanges, warnWhenTrue: true) }
+            // Unpushed commits on a branch stay in the repository, so only commits on no branch are a warning.
             LabeledContent("Commits on no remote") {
-                yesNo(git.hasUnpushedCommits.map { $0 && git.mergedIntoDefault != true }, warnWhenTrue: true)
+                yesNo(git.hasUnpushedCommits.map { $0 && git.mergedIntoDefault != true })
+            }
+            LabeledContent("Commits on no branch") {
+                yesNo(git.hasCommitsOnNoBranch.map { $0 && git.mergedIntoDefault != true }, warnWhenTrue: true)
             }
         }
     }
