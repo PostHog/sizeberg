@@ -143,7 +143,8 @@ public enum CleanupRunner {
         return changes.isEmpty ? nil : "Changed since the scan."
     }
 
-    /// git itself refuses uncommitted changes; commits no remote has are checked here.
+    /// git itself refuses uncommitted changes; commits on no branch are checked here. Commits on a branch
+    /// stay in the repository after `git worktree remove`, pushed or not.
     private static func worktreeReasonToSkip(_ step: CleanupStep) -> String? {
         if AgentActivity.isWorking(in: step.path) {
             return "A coding agent is working here."
@@ -155,13 +156,13 @@ public enum CleanupRunner {
         if GitInspector.hasUncommittedChanges(at: step.path, git: git) {
             return "Has uncommitted changes now."
         }
-        // Commits no remote has stay, unless they landed through a squash merge, asked again now:
+        // Commits on no branch stay, unless they landed through a squash merge, asked again now:
         // a commit made since the scan is not in that merge.
-        if GitInspector.hasUnpushedCommits(at: step.path, git: git) {
+        if GitInspector.hasCommitsOnNoBranch(at: step.path, git: git) {
             let head = Shell.run(git, ["-C", step.path, "rev-parse", "HEAD"], timeout: 10).output.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !head.isEmpty, let defaultRef = GitInspector.defaultRef(of: step.path, git: git),
                   GitInspector.squashMerge(at: step.path, head: head, defaultRef: defaultRef, git: git) != nil else {
-                return "Has commits that no remote has."
+                return "Has commits on no branch."
             }
         }
         return nil

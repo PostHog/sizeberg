@@ -12,7 +12,7 @@ public enum CleanupVerdict: Int, Comparable, Sendable, CaseIterable {
     case recent
     /// An agent or a process works there now.
     case inUse
-    /// Deleting would lose uncommitted changes or commits no remote has.
+    /// Deleting would lose uncommitted changes or commits on no branch.
     case risky
 
     public static func < (lhs: CleanupVerdict, rhs: CleanupVerdict) -> Bool {
@@ -29,7 +29,7 @@ public struct CleanupScore: Sendable {
     public var confidence: Double
     /// Short facts behind the confidence, such as "quiet 9 days · merged".
     public var reason: String
-    /// True when deleting would lose uncommitted changes or commits no remote has.
+    /// True when deleting would lose uncommitted changes or commits on no branch.
     public var hasLocalWork: Bool
     public var verdict: CleanupVerdict
 }
@@ -40,7 +40,8 @@ extension GroupReport {
     /// A scratch or temp folder of a run that ended is used by nothing; only a resumed session reads it again.
     static let leftoverConfidence = 0.9
     /// Quiet days at which confidence reaches about 63%. In line with the stale rules, which wait
-    /// 3 days for merged or remote-gone work and 21 days for any work (95% here).
+    /// 3 days for merged or remote-gone work, 7 days for work whose commits stay on a branch (63% here)
+    /// and 21 days for any work (95%).
     static let quietDaysScale = 7.0
     static let finishedWorkQuietDaysScale = 3.0
     /// Local work can be lost, so it ranks far lower however quiet it is.

@@ -251,10 +251,16 @@ extension GitInfo {
         mergedIntoDefault == true || upstreamGone
     }
 
-    /// Uncommitted changes, or commits no remote has that the default branch does not hold either.
-    /// Deleting the worktree would lose them.
+    /// Commits only this worktree holds: on no branch, no remote and not in the default branch.
+    /// A report from before 0.1.11 has no branch check, so unpushed commits count there.
+    public var hasCommitsOnlyHere: Bool {
+        (hasCommitsOnNoBranch ?? hasUnpushedCommits) == true && mergedIntoDefault != true
+    }
+
+    /// Uncommitted changes, or commits only this worktree holds. Deleting the worktree would lose them.
+    /// Unpushed commits on a branch are not local work: the branch stays in the repository.
     public var hasLocalWork: Bool {
-        hasUncommittedChanges == true || (hasUnpushedCommits == true && mergedIntoDefault != true)
+        hasUncommittedChanges == true || hasCommitsOnlyHere
     }
 }
 

@@ -25,6 +25,8 @@ build/sizeberg --plan          # cleanup commands for stale worktrees and stores
 build/sizeberg --json          # full report
 build/sizeberg --clear-cache   # forget earlier scans; the app has Clear Cache (⌥⌘R)
 SDKROOT=$(xcode-select -p)/SDKs/MacOSX26.sdk swift test   # accounting, scoring and change-tracking tests
+# with only the command line tools, swift test may not find the Testing macros; point it at them:
+# SDKROOT=$(xcode-select -p)/SDKs/MacOSX26.sdk swift test -Xswiftc -plugin-path -Xswiftc $(xcode-select -p)/usr/lib/swift/host/plugins/testing
 ```
 
 Both write the last scan to `~/Library/Application Support/SizeBerg/last-scan.json`, and the app opens on it.
@@ -75,8 +77,8 @@ Measured on an M-series MacBook with 18 million files in the scanned folders.
 - A clone that was changed after cloning gets a new clone id but can still share blocks with its old family. The scan then counts its shared part as held outside the scan, and can overstate what deleting the rest of the old family frees. On the test machine 1 of 281,000 single clones was such a file.
 - Copies outside the scanned folders are not known by name, only detected.
 - A rescan asks APFS again for the copy count of files whose clones were in changed or deleted folders, and of every file that claims to be the only copy, so a clone made outside the scanned folders never makes a file look freeable. A copy deleted outside the scanned folders goes unnoticed until a full scan: its siblings then count as shared, never as freeable. This costs about a second per rescan.
-- "Stale" means quiet for 3 days with merged or remote-gone work, or quiet for 21 days. It is a hint; the detail panel shows why.
-- Clean Up runs the plan's commands after a confirmation that lists every item and command. Deleted files skip the Trash: clones in the Trash would keep their blocks. Each worktree is checked again right before: one with uncommitted changes, commits no remote has (squash merges count as merged), or any running process in it is skipped, and the sheet names files git ignores that deleting it would lose. Commands run in a login shell, the way Terminal would run them. Container disks stay manual. Copy commands still copies the plan instead.
+- "Stale" means quiet for 3 days with merged or remote-gone work, quiet for 7 days with every commit on a branch or a remote, or quiet for 21 days. Unpushed commits on a branch do not hold a worktree back: `git worktree remove` keeps the branch, so `git worktree add <path> <branch>` brings the work back. Commits on a detached HEAD are on no branch and count as local work. It is a hint; the detail panel shows why.
+- Clean Up runs the plan's commands after a confirmation that lists every item and command. Deleted files skip the Trash: clones in the Trash would keep their blocks. Each worktree is checked again right before: one with uncommitted changes, commits on no branch (squash merges count as merged), or any running process in it is skipped, and the sheet names files git ignores that deleting it would lose. Commands run in a login shell, the way Terminal would run them. Container disks stay manual. Copy commands still copies the plan instead.
 
 ## Tried and dropped
 
