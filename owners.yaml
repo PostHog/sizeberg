@@ -1,0 +1,9 @@
+version: 1
+# team-devex owns the whole repository. The Stamphog release gate takes the owners of
+# .github/workflows/release.yml as the people who may approve a release.
+owners: team-devex
+github_org: PostHog
+rules:
+    # Release machinery: the signing and publishing workflow, and the files that decide who approves it.
+    - match: ['/.github/workflows/release.yml', '/owners.yaml', '/.stamphog/']
+      sensitive: true

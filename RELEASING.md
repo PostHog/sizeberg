@@ -17,6 +17,12 @@ Done once. Kept here so a rotated key can be set up the same way.
     ```
 
 - **Signing environment.** Repo settings › Environments: `desktop-signing`, with a deployment tag rule `v*` (no branches). It holds the Sparkle key, see [Updates](#updates). Both environments exist since 2026-11-05.
+- **Release gate.** The Stamphog release gate (the `posthog-release-gate` GitHub App) holds both environments until a person approves the release from a Slack card. One approval releases both jobs of a run; a re-run is a new attempt and gets its own card.
+  - `owners.yaml` names who may approve: the owners of `.github/workflows/release.yml`, team-devex.
+  - `.stamphog/release.yml` sets `self_approve` (the person who pushed the tag may approve) and the `#approvals-devex` channel. The gate reads both at the last approved release, so a change applies from the release after it.
+  - The repo is connected in the Stamphog project (PostHog app › Code review › Add a repository).
+  - Repo settings › Environments › `desktop-signing` and `homebrew-tap`: the gate as a deployment protection rule, admin bypass off.
+  - The first gated release has no baseline: it needs a second person whatever the mode, and its card goes to `#team-devex`.
 - **Apple secrets.** GitHub org secrets, declared in [posthog-cloud-infra](https://github.com/PostHog/posthog-cloud-infra) `terraform/environments/github/org/secrets/terragrunt.hcl` and shared with selected repos. Until `sizeberg` is in their `selected_repositories`, releases go out ad-hoc signed and cannot update themselves.
 
 ## Every release
@@ -31,6 +37,8 @@ Done once. Kept here so a rotated key can be set up the same way.
    git tag -a v0.2.0 -m "SizeBerg 0.2.0"
    git push origin v0.2.0
    ```
+
+   The run then waits for the release gate: approve the card in `#approvals-devex`.
 
    If the Release workflow does not start, run it by hand: Actions › Release › Run workflow, with the tag, and pick the tag under "Use workflow from" too. The environments only admit `v*` refs.
 
