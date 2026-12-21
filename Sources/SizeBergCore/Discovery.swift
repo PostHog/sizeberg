@@ -56,10 +56,8 @@ struct Discovery {
         let caches = cacheSpecs()
         // Repositories and worktrees in a temp folder are items of their own, with checks for local work.
         let agentWaste = agentWasteSpecs(keeping: worktrees, claimed: caches.flatMap(\.paths) + Array(claimed))
-        let fixed = caches + agentWaste + systemSpecs()
-        let projectRoom = GroupSet.maxGroups - specs.count - fixed.count - 1
-        specs += lumpOverflow(projects, room: projectRoom)
-        specs += fixed
+        specs += projects
+        specs += caches + agentWaste + systemSpecs()
         return specs
     }
 
@@ -153,24 +151,6 @@ struct Discovery {
             cleanupCommand: offersDelete ? "rm -rf \(shellQuote(path))" : nil,
             note: offersDelete ? nil : note
         )
-    }
-
-    /// Folders past the group limit share one group, so every byte is still counted.
-    private func lumpOverflow(_ projects: [GroupSpec], room: Int) -> [GroupSpec] {
-        guard projects.count > room, room > 0 else { return projects }
-        var kept = Array(projects.prefix(room - 1))
-        let rest = projects.dropFirst(room - 1)
-        kept.append(GroupSpec(
-            kind: .project,
-            name: "Other folders (\(rest.count))",
-            paths: rest.flatMap(\.paths),
-            classify: true,
-            defaultKind: .source,
-            gitSeed: nil,
-            cleanupCommand: nil,
-            note: "Grouped because the scan tracks at most \(GroupSet.maxGroups) groups."
-        ))
-        return kept
     }
 
     private func cacheSpecs() -> [GroupSpec] {

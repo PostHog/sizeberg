@@ -41,11 +41,18 @@ struct Aggregator {
         }
     }
 
+    private struct FamilySetKey: Hashable {
+        var set: UInt32
+        var outside: Bool
+    }
+
     private struct Partial {
         var apparentBytes: [Int64]
         var privateBytes: [Int64]
         var bucketShared: [Int64]
         var sets: [GroupSet: SetTotal] = [:]
+        /// Totals by the shard's set number, turned into `sets` at the end: thousands of sets, millions of families.
+        var familySets: [FamilySetKey: SetTotal] = [:]
         var privateSizes: [KnownPrivateSize] = []
         var lookups = 0
         var changedCloneBytes: Int64 = 0
@@ -57,8 +64,8 @@ struct Aggregator {
             bucketShared = Array(repeating: 0, count: bucketCount)
         }
 
-        mutating func addToSet(_ set: GroupSet, bytes: Int64) {
-            sets[set, default: SetTotal()].add(bytes)
+        mutating func addToSet(of family: Family, outside: Bool, bytes: Int64) {
+            familySets[FamilySetKey(set: family.groupSet, outside: outside), default: SetTotal()].add(bytes)
         }
     }
 
@@ -213,7 +220,7 @@ struct Aggregator {
                         guard FamilyTable.shardIndex(for: entry.inode) == shardIndex else { continue }
                         let key = FileKey(device: scan.device, id: entry.inode)
                         var family = shard.hardLinks[key] ?? Family()
-                        family.add(sharedBytes: entry.allocatedBytes, group: group, bucket: bucket, device: scan.device, inode: entry.inode)
+                        family.add(sharedBytes: entry.allocatedBytes, group: group, bucket: bucket, device: scan.device, inode: entry.inode, sets: shard.groupSets)
                         family.expectedMembers = UInt32(entry.copies)
                         family.sharesBlocksOutside = family.sharesBlocksOutside || entry.isClonedElsewhere
                         shard.hardLinks[key] = family
@@ -221,7 +228,7 @@ struct Aggregator {
                         guard FamilyTable.shardIndex(for: entry.cloneID) == shardIndex else { continue }
                         let key = FileKey(device: scan.device, id: entry.cloneID)
                         var family = shard.clones[key] ?? Family()
-                        family.add(sharedBytes: entry.allocatedBytes, group: group, bucket: bucket, device: scan.device, inode: entry.inode)
+                        family.add(sharedBytes: entry.allocatedBytes, group: group, bucket: bucket, device: scan.device, inode: entry.inode, sets: shard.groupSets)
                         family.expectedMembers = max(family.expectedMembers, UInt32(entry.copies))
                         shard.clones[key] = family
                     }
@@ -238,21 +245,17 @@ struct Aggregator {
         for family in shard.hardLinks.values {
             // du counts a hard-linked inode once, where it first sees it.
             partial.apparentBytes[Int(family.firstBucket)] += family.sharedBytes
-            var set = family.groups
-            if family.members < family.expectedMembers || family.sharesBlocksOutside {
-                set.insert(GroupSet.outsideIndex)
-            } else if family.bucket >= 0 {
+            let outside = family.members < family.expectedMembers || family.sharesBlocksOutside
+            if !outside, family.bucket >= 0 {
                 partial.bucketShared[Int(family.bucket)] += family.sharedBytes
             }
-            partial.addToSet(set, bytes: family.sharedBytes)
+            partial.addToSet(of: family, outside: outside, bytes: family.sharedBytes)
         }
 
         for (key, family) in shard.clones {
             if family.expectedMembers > family.members {
                 // Full clones outside the scan share every block, so nothing here frees them.
-                var set = family.groups
-                set.insert(GroupSet.outsideIndex)
-                partial.addToSet(set, bytes: family.sharedBytes)
+                partial.addToSet(of: family, outside: true, bytes: family.sharedBytes)
                 continue
             }
             guard family.members == 1 else {
@@ -260,7 +263,7 @@ struct Aggregator {
                 if family.bucket >= 0 {
                     partial.bucketShared[Int(family.bucket)] += family.sharedBytes
                 }
-                partial.addToSet(family.groups, bytes: family.sharedBytes)
+                partial.addToSet(of: family, outside: false, bytes: family.sharedBytes)
                 continue
             }
             // The only full clone left. Its siblings are gone, but a sibling that was changed
@@ -273,9 +276,12 @@ struct Aggregator {
                 partial.changedCloneBytes += heldElsewhere
                 partial.changedCloneFiles += 1
             }
-            var set = GroupSet(Int(family.firstGroup))
-            set.insert(GroupSet.outsideIndex)
-            partial.addToSet(set, bytes: heldElsewhere)
+            // A family of one file: its set is that file's group.
+            partial.addToSet(of: family, outside: true, bytes: heldElsewhere)
+        }
+        for (key, total) in partial.familySets {
+            let set = shard.groupSets.groupSet(key.set, outside: key.outside)
+            partial.sets[set, default: SetTotal()].add(total.bytes, families: total.families)
         }
         return partial
     }

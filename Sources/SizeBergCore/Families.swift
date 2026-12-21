@@ -1,55 +1,56 @@
 import Darwin
 import Foundation
 
-/// Fixed-size bit set of group ids. The last bit stands for "outside the scanned folders".
+/// The groups that hold copies of some shared data, and whether a copy lives outside the scanned folders.
 struct GroupSet: Hashable {
-    static let capacity = 256
-    static let outsideIndex = capacity - 1
-    static let maxGroups = capacity - 1
+    /// Ascending, without repeats.
+    let groups: [Int]
+    let outside: Bool
 
-    private var a: UInt64 = 0
-    private var b: UInt64 = 0
-    private var c: UInt64 = 0
-    private var d: UInt64 = 0
-
-    init() {}
-
-    init(_ group: Int) {
-        insert(group)
+    init(_ groups: [Int] = [], outside: Bool = false) {
+        self.groups = Array(Set(groups)).sorted()
+        self.outside = outside
     }
 
-    mutating func insert(_ group: Int) {
-        let bit = UInt64(1) << UInt64(group % 64)
-        switch group / 64 {
-        case 0: a |= bit
-        case 1: b |= bit
-        case 2: c |= bit
-        default: d |= bit
+    /// The groups and the outside copy together, the way the report counts the holders of a set.
+    var count: Int { groups.count + (outside ? 1 : 0) }
+}
+
+/// The group sets of one shard's families, numbered as they first appear. Set 0 is the empty set.
+/// Every shard reads the groups in ascending order, so a family's groups join it in that order: each
+/// set is an earlier set plus one higher group, and is stored as that pair. Millions of families share
+/// a few thousand sets, and a family keeps a 4-byte number instead of the set itself. There is no limit
+/// on the number of groups (a fixed 256-bit set made group 300 count as group 236).
+final class GroupSetTable {
+    private var parents: [UInt32] = [0]
+    private var lastGroups: [Int32] = [-1]
+    private var next: [UInt64: UInt32] = [:]
+
+    /// The number of `set` with `group` added. `group` must be the highest group in `set` or higher:
+    /// a family meets the same group once per file it has there.
+    func adding(_ group: Int, to set: UInt32) -> UInt32 {
+        if lastGroups[Int(set)] == Int32(group) {
+            return set
         }
-    }
-
-    mutating func formUnion(_ other: GroupSet) {
-        a |= other.a
-        b |= other.b
-        c |= other.c
-        d |= other.d
-    }
-
-    var count: Int {
-        a.nonzeroBitCount + b.nonzeroBitCount + c.nonzeroBitCount + d.nonzeroBitCount
-    }
-
-    var members: [Int] {
-        var result: [Int] = []
-        for (wordIndex, word) in [a, b, c, d].enumerated() {
-            var remaining = word
-            while remaining != 0 {
-                let bit = remaining.trailingZeroBitCount
-                result.append(wordIndex * 64 + bit)
-                remaining &= remaining - 1
-            }
+        let key = UInt64(set) << 32 | UInt64(UInt32(group))
+        if let known = next[key] {
+            return known
         }
-        return result
+        let index = UInt32(parents.count)
+        parents.append(set)
+        lastGroups.append(Int32(group))
+        next[key] = index
+        return index
+    }
+
+    func groupSet(_ set: UInt32, outside: Bool) -> GroupSet {
+        var groups: [Int] = []
+        var current = set
+        while current != 0 {
+            groups.append(Int(lastGroups[Int(current)]))
+            current = parents[Int(current)]
+        }
+        return GroupSet(groups, outside: outside)
     }
 }
 
@@ -59,7 +60,8 @@ struct Family {
     static let mixedBuckets: Int32 = -1
 
     var sharedBytes: Int64 = 0
-    var groups = GroupSet()
+    /// The family's groups, as a number in its shard's `GroupSetTable`.
+    var groupSet: UInt32 = 0
     /// The one bucket holding every member, or `mixedBuckets`.
     var bucket: Int32 = Family.unsetBucket
     var firstBucket: Int32 = Family.unsetBucket
@@ -73,9 +75,9 @@ struct Family {
     var firstDevice: Int32 = 0
     var firstInode: UInt64 = 0
 
-    mutating func add(sharedBytes bytes: Int64, group: Int, bucket newBucket: Int, device: Int32, inode: UInt64) {
+    mutating func add(sharedBytes bytes: Int64, group: Int, bucket newBucket: Int, device: Int32, inode: UInt64, sets: GroupSetTable) {
         sharedBytes = max(sharedBytes, bytes)
-        groups.insert(group)
+        groupSet = sets.adding(group, to: groupSet)
         let incoming = Int32(newBucket)
         if bucket == Family.unsetBucket {
             bucket = incoming
@@ -103,6 +105,7 @@ final class FamilyTable: @unchecked Sendable {
     final class Shard {
         var clones: [FileKey: Family] = [:]
         var hardLinks: [FileKey: Family] = [:]
+        let groupSets = GroupSetTable()
     }
 
     static let shardBits: UInt64 = 5
