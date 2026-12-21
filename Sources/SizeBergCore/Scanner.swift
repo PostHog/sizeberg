@@ -435,13 +435,15 @@ public final class Scanner {
         )
     }
 
-    /// Local snapshots hold old copies of blocks, so files read as shared and deleting them frees less.
+    /// Local Time Machine snapshots hold old copies of blocks, so files read as shared and deleting them frees less.
+    /// `tmutil` also lists the `com.apple.os.update-*` snapshots of the sealed System volume. Those hold no blocks
+    /// of the Data volume, so they are left out.
     private static func localSnapshots() -> [String] {
         let result = Shell.run("/usr/bin/tmutil", ["listlocalsnapshots", "/"], timeout: 10)
         return result.output
             .split(separator: "\n")
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("com.apple.") }
+            .filter { $0.hasPrefix("com.apple.TimeMachine.") }
     }
 }
 
