@@ -63,6 +63,19 @@ struct DiskOverviewTests {
         #expect(DiskOverview.Section.allCases.map { overview.bytes(in: $0) }.reduce(0, +) == overview.totalBytes)
     }
 
+    /// The menu bar pairs the scan with a newer volume reading. After deleting scanned data, that reading
+    /// shows less in use than the scan measured; the scan's split stays, so the parts never pass the disk.
+    @Test func aNewerReadingAfterADeleteKeepsTheScanSplit() throws {
+        let report = Self.report([Self.group(0, .worktree, bytes: 700)])
+        let later = VolumeInfo(totalBytes: 1000 * Self.gigabyte, freeBytes: 250 * Self.gigabyte,
+                               availableForImportantUsageBytes: nil, homeVolumeUsedBytes: 650 * Self.gigabyte)
+
+        let overview = try #require(report.diskOverview(volume: later))
+
+        #expect(overview == report.diskOverview)
+        #expect(DiskOverview.Section.allCases.map { overview.bytes(in: $0) }.reduce(0, +) == overview.totalBytes)
+    }
+
     @Test func olderReportsHaveNoOverview() {
         let volume = VolumeInfo(totalBytes: 1000, freeBytes: 100, availableForImportantUsageBytes: nil)
         let report = Report(scannedAt: Date(), durationSeconds: 1, roots: [], fileCount: 0, errorCount: 0, volume: volume,

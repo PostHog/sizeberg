@@ -143,6 +143,11 @@ extension Report {
         // the home volume reports as used. That space moves from "not scanned" to free, but never more than
         // "not scanned" holds: purgeable space inside scanned folders is counted there already.
         let scannedOnHome = bytes.filter { $0.key != .macOS }.values.reduce(0, +)
+        // A newer reading can show less in use than the scan measured, after a delete. The scan's own split
+        // then stays until the next scan, so the parts never add up to more than the disk.
+        if scannedOnHome > homeUsed, volume != self.volume {
+            return diskOverview(volume: self.volume)
+        }
         let unscanned = max(0, homeUsed - scannedOnHome)
         let purgeable = min(max(0, volume.availableBytes - volume.freeBytes), unscanned)
         let parts = DiskOverview.Kind.allCases.compactMap { kind -> DiskOverview.Part? in
