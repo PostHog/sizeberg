@@ -25,6 +25,8 @@ build/sizeberg --plan          # cleanup commands for stale worktrees and stores
 build/sizeberg --json          # full report
 build/sizeberg --clear-cache   # forget earlier scans; the app has Clear Cache (⌥⌘R)
 SDKROOT=$(xcode-select -p)/SDKs/MacOSX26.sdk swift test   # accounting, scoring and change-tracking tests
+# with only the command line tools, swift test may not find the Testing macros; point it at them:
+# SDKROOT=$(xcode-select -p)/SDKs/MacOSX26.sdk swift test -Xswiftc -plugin-path -Xswiftc $(xcode-select -p)/usr/lib/swift/host/plugins/testing
 ```
 
 Both write the last scan to `~/Library/Application Support/SizeBerg/last-scan.json`, and the app opens on it.
